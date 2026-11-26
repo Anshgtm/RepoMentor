@@ -12,6 +12,7 @@ import {
   Code2,
   LoaderCircle,
   ArrowLeft,
+  Github,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { Shell } from '../components/layout/Shell'
@@ -219,20 +220,14 @@ function AuthRequiredNotice() {
           Your analyzed repositories and contributor guides are securely saved to your account.
         </p>
       </div>
-      <div className="flex justify-center gap-3 pt-2">
+      <div className="flex justify-center pt-2">
         <Link
-          className="px-4 py-2 rounded-[4px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition-colors"
+          className="px-5 py-2.5 rounded-[4px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold flex items-center gap-2 transition-colors shadow-sm"
           to="/login"
           state={{ from: '/new' }}
         >
-          Sign In
-        </Link>
-        <Link
-          className="px-4 py-2 rounded-[4px] bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-white text-xs font-medium transition-colors"
-          to="/signup"
-          state={{ from: '/new' }}
-        >
-          Register
+          <Github size={15} />
+          <span>Continue with GitHub</span>
         </Link>
       </div>
     </div>

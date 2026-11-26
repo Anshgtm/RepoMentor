@@ -14,5 +14,7 @@ export const env = {
   mongoUri: process.env.MONGODB_URI,
   redisUrl: process.env.REDIS_URL,
   githubToken: process.env.GITHUB_TOKEN,
+  githubClientId: process.env.GITHUB_CLIENT_ID,
+  githubClientSecret: process.env.GITHUB_CLIENT_SECRET,
   clientOrigin: process.env.CLIENT_ORIGIN || '*',
 }

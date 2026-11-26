@@ -5,6 +5,7 @@ import {
   Moon,
   Sun,
   ShieldAlert,
+  Github,
 } from 'lucide-react'
 import Lenis from 'lenis'
 import 'lenis/dist/lenis.css'
@@ -185,10 +186,30 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </button>
 
             {state.authEmail ? (
-              <div className="flex items-center gap-2">
-                <span className="hidden md:inline-block text-xs font-mono text-zinc-400 bg-zinc-900 px-2.5 py-1 rounded-full border border-white/[0.06]">
-                  {state.authEmail}
-                </span>
+              <div className="flex items-center gap-2.5">
+                {state.githubUser ? (
+                  <div className="flex items-center gap-2 bg-zinc-900/90 py-1 pl-1.5 pr-3 rounded-full border border-white/10">
+                    {state.githubUser.avatar_url ? (
+                      <img
+                        src={state.githubUser.avatar_url}
+                        alt={state.githubUser.username}
+                        className="w-5 h-5 rounded-full ring-1 ring-emerald-500/50 object-cover"
+                      />
+                    ) : (
+                      <Github size={14} className="text-emerald-400" />
+                    )}
+                    <span className="text-xs font-medium text-white hidden sm:inline">
+                      {state.githubUser.name || state.githubUser.username}
+                    </span>
+                    <span className="text-[10px] font-mono text-emerald-400">
+                      @{state.githubUser.username}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="hidden md:inline-block text-xs font-mono text-zinc-400 bg-zinc-900 px-2.5 py-1 rounded-full border border-white/[0.06]">
+                    {state.authEmail}
+                  </span>
+                )}
                 <button
                   type="button"
                   className="rm-btn-secondary text-xs py-1 px-3 rounded-full"
@@ -199,8 +220,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <Link className="rm-btn-primary text-xs py-1.5 px-3.5 rounded-full" to="/signup">
-                  Get Started
+                <Link
+                  className="rm-btn-primary text-xs py-1.5 px-3.5 rounded-full flex items-center gap-1.5"
+                  to="/login"
+                >
+                  <Github size={13} />
+                  <span>Sign in with GitHub</span>
                 </Link>
               </div>
             )}

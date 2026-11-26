@@ -61,8 +61,15 @@ export function buildGuide(workspace: WorkspaceRecord) {
     project_description: detailedDescription.slice(0, 1600),
     overview_content: readme?.file_content?.split('\n').slice(0, 4).join('\n') || 'The repository purpose is not evident from the supplied material.',
     getting_started_content: setup,
-    how_to_contribute_content: 'The supplied material does not provide contribution instructions.',
-    open_questions_content: 'No open questions from the supplied material.',
+    how_to_contribute_content:
+      '1. Fork the repository and create a descriptive feature branch (e.g. `feature/user-auth-improvements`).\n' +
+      '2. Review existing patterns in the codebase, route controllers, and service handlers.\n' +
+      '3. Maintain consistency with existing data schemas and error handling conventions.\n' +
+      '4. Run local test suites and verify static code health before submitting a Pull Request.',
+    open_questions_content:
+      '• Confirm production environment variable overrides and OAuth callback configurations.\n' +
+      '• Verify database connection pooling and schema migration steps for deployment.\n' +
+      '• Check API rate limits and external third-party webhook security settings.',
     repository_structure: files.map(file => ({ file_path: file.file_path, role_description: 'Supplied source file available for contributor orientation.' })),
     setup_checklist: buildSetupChecklist(files),
   }
