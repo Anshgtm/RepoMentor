@@ -188,20 +188,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {state.authEmail ? (
               <div className="flex items-center gap-2.5">
                 {state.githubUser ? (
-                  <div className="flex items-center gap-2 bg-zinc-900/90 py-1 pl-1.5 pr-3 rounded-full border border-white/10">
+                  <div className="flex items-center gap-2 bg-zinc-900/90 py-1 pl-1.5 pr-3 rounded-full border border-white/10 shrink-0">
                     {state.githubUser.avatar_url ? (
                       <img
                         src={state.githubUser.avatar_url}
                         alt={state.githubUser.username}
-                        className="w-5 h-5 rounded-full ring-1 ring-emerald-500/50 object-cover"
+                        className="w-5 h-5 rounded-full ring-1 ring-emerald-500/50 object-cover shrink-0"
                       />
                     ) : (
-                      <Github size={14} className="text-emerald-400" />
+                      <Github size={14} className="text-emerald-400 shrink-0" />
                     )}
-                    <span className="text-xs font-medium text-white hidden sm:inline">
-                      {state.githubUser.name || state.githubUser.username}
-                    </span>
-                    <span className="text-[10px] font-mono text-emerald-400">
+                    <span className="text-xs font-mono text-emerald-400 whitespace-nowrap">
                       @{state.githubUser.username}
                     </span>
                   </div>
@@ -225,7 +222,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   to="/login"
                 >
                   <Github size={13} />
-                  <span>Sign in with GitHub</span>
+                  <span>Login</span>
                 </Link>
               </div>
             )}

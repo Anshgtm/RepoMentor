@@ -82,145 +82,109 @@ export function GithubSummary({
   return (
     <div className="space-y-6 my-6">
       {/* Top Repository Identity Bar */}
-      <div className="rounded-lg border border-white/[0.08] bg-[#141416] p-5 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-md bg-white/[0.04] border border-white/10 flex items-center justify-center text-white shrink-0">
-              <Github size={20} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-400 font-semibold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-[3px]">
-                  Repository Overview
-                </span>
-                <span className="text-[11px] font-mono text-zinc-400">
-                  {summary.description_source === 'readme' ? 'Verified from README' : 'Inferred via Source Scan'}
-                </span>
-              </div>
-              <h2 className="text-xl font-bold text-white tracking-tight mt-1">
-                {summary.owner && summary.name ? `${summary.owner}/${summary.name}` : 'Repository Overview'}
-              </h2>
-            </div>
+      <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-md bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-200 shrink-0">
+            <Github size={18} />
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {summary.stars !== undefined && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-white/[0.03] border border-white/[0.08] text-xs font-mono text-zinc-300">
-                <Star size={13} className="text-amber-400" />
-                {summary.stars.toLocaleString()}
-              </span>
-            )}
-            {summary.forks !== undefined && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-white/[0.03] border border-white/[0.08] text-xs font-mono text-zinc-300">
-                <GitFork size={13} className="text-zinc-400" />
-                {summary.forks.toLocaleString()}
-              </span>
-            )}
-            {summary.language && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-emerald-500/10 border border-emerald-500/20 text-xs font-mono text-emerald-300">
-                {summary.language}
-              </span>
-            )}
-            {summary.default_branch && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-white/[0.03] border border-white/[0.08] text-xs font-mono text-zinc-400">
-                {summary.default_branch}
-              </span>
-            )}
-            {summary.html_url && (
-              <a
-                href={summary.html_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[4px] bg-[#1a1d28] hover:bg-[#222634] border border-white/10 hover:border-white/20 text-xs font-medium text-white transition-all shadow-sm"
-              >
-                <span>GitHub</span>
-                <ExternalLink size={12} />
-              </a>
-            )}
+          <div>
+            <h2 className="text-base font-semibold text-white tracking-tight">
+              {summary.owner && summary.name ? `${summary.owner}/${summary.name}` : 'Repository Overview'}
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              {summary.description || 'Repository summary and architecture'}
+            </p>
           </div>
         </div>
 
-        {/* Code-Grounded Evidence Stats */}
-        {analysis && <AnalysisEvidenceBar analysis={analysis} />}
+        <div className="flex flex-wrap items-center gap-2">
+          {summary.stars !== undefined && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.03] border border-white/[0.08] text-xs font-mono text-zinc-300">
+              <Star size={12} className="text-zinc-400" />
+              {summary.stars.toLocaleString()}
+            </span>
+          )}
+          {summary.forks !== undefined && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.03] border border-white/[0.08] text-xs font-mono text-zinc-300">
+              <GitFork size={12} className="text-zinc-400" />
+              {summary.forks.toLocaleString()}
+            </span>
+          )}
+          {summary.language && (
+            <span className="inline-flex items-center px-2.5 py-1 rounded bg-white/[0.04] border border-white/[0.08] text-xs font-mono text-zinc-200">
+              {summary.language}
+            </span>
+          )}
+          {summary.default_branch && (
+            <span className="inline-flex items-center px-2.5 py-1 rounded bg-white/[0.03] border border-white/[0.08] text-xs font-mono text-zinc-400">
+              {summary.default_branch}
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* PART 1: STRUCTURED 5-PART REPOSITORY OVERVIEW (Replacing giant text paragraph) */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Compass size={16} className="text-emerald-400" />
-            <h3 className="text-sm font-semibold text-white tracking-tight">
-              Beginner-Friendly Project Orientation
-            </h3>
-          </div>
-          <span className="text-[11px] font-mono text-zinc-500">
-            Plain English · Grounded in code evidence
-          </span>
-        </div>
-
+      {/* Core Summary Grid */}
+      <section className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Question 1: What does this project do? */}
           <StructuredQuestionCard
-            badge="1. Core Purpose"
+            badge="Purpose"
             title="What does this project do?"
-            icon={<Sparkles size={15} className="text-emerald-400" />}
+            icon={<Sparkles size={14} className="text-zinc-400" />}
             content={structured?.what_it_does.content || summary.project_description || summary.plain_language}
             isVerified={structured?.what_it_does.is_verified ?? (summary.description_source === 'readme')}
             evidence={structured?.what_it_does.evidence}
           />
 
-          {/* Question 2: What problem does it solve? */}
           <StructuredQuestionCard
-            badge="2. Problem Solved"
+            badge="Problem"
             title="What problem does it solve?"
-            icon={<ShieldAlert size={15} className="text-amber-400" />}
+            icon={<ShieldAlert size={14} className="text-zinc-400" />}
             content={
               structured?.problem_it_solves.content ||
               overview?.problem_it_solves.content ||
-              'Eliminates manual complexity, provides modular structure, and streamlines development operations.'
+              'Organizes the core workflow into a clear, maintainable application.'
             }
             isVerified={structured?.problem_it_solves.is_verified ?? false}
             evidence={structured?.problem_it_solves.evidence}
           />
 
-          {/* Question 3: Who is it built for? */}
           <StructuredQuestionCard
-            badge="3. Target Users"
+            badge="Audience"
             title="Who is it built for?"
-            icon={<Users size={15} className="text-pink-400" />}
+            icon={<Users size={14} className="text-zinc-400" />}
             content={
               structured?.who_it_is_for.content ||
               overview?.target_users.content ||
-              `Developers, software teams, and students building upon ${summary.language || 'modern software'}.`
+              `Developers and teams working with ${summary.language || 'this stack'}.`
             }
             isVerified={structured?.who_it_is_for.is_verified ?? false}
             evidence={structured?.who_it_is_for.evidence}
           />
 
-          {/* Question 4: How does it work? */}
-          <div className="rounded-lg border border-white/[0.08] bg-[#141416] p-5 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <Workflow size={15} className="text-blue-400" />
-                <h4 className="text-xs font-semibold text-white">4. How does it work?</h4>
-              </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-300 border border-blue-500/20">
-                Execution Flow
-              </span>
+          <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-5 space-y-3">
+            <div className="flex items-center gap-2 pb-2.5 border-b border-white/[0.06]">
+              <Workflow size={14} className="text-zinc-400" />
+              <h4 className="text-xs font-semibold text-white">How does it work?</h4>
             </div>
 
-            <div className="space-y-2 pt-1 text-xs text-zinc-300">
+            <div className="space-y-2 pt-0.5 text-xs text-zinc-300">
               {(structured?.how_it_works.steps || [
-                `1. Starts in ${analysis?.entry_points[0] || 'the main entrypoint'}, loading configuration and ports.`,
-                `2. Matches incoming requests through ${analysis?.routes_and_endpoints.length || 'active'} route handlers.`,
-                `3. Processes business logic and verifies data against schemas.`,
-                `4. Returns formatted responses and updates user state.`,
+                'Loads configuration and initializes the application.',
+                'Receives user actions or requests and validates inputs.',
+                'Processes core logic and coordinates data storage.',
+                'Returns the updated result to the user.',
               ]).map((step, idx) => (
-                <div key={idx} className="flex items-start gap-2.5 p-2 rounded-[4px] bg-[#0c0d12] border border-white/[0.04]">
-                  <span className="w-4 h-4 rounded-[3px] bg-zinc-800 text-emerald-400 border border-zinc-700 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
-                    {idx + 1}
+                <div key={idx} className="flex items-start gap-2.5 py-1.5 px-2.5 rounded bg-[#0b0c10] border border-white/[0.04]">
+                  <span className="text-[11px] font-mono text-zinc-500 shrink-0 mt-0.5">
+                    {idx + 1}.
                   </span>
-                  <span className="text-zinc-300 text-[12px] leading-relaxed">{step.replace(/^\d+\.\s*/, '')}</span>
+                  <span className="text-zinc-300 text-xs leading-relaxed">
+                    <FormattedText
+                      text={step
+                        .replace(/^\*{0,2}(?:step\s*)?\d+\s*[.:)\-–—]*\*{0,2}\s*/i, '')
+                        .replace(/^[-*•]+\s*/, '')}
+                    />
+                  </span>
                 </div>
               ))}
             </div>
@@ -427,104 +391,36 @@ export function GithubSummary({
 }
 
 function StructuredQuestionCard({
-  badge,
   title,
   icon,
   content,
-  isVerified,
   evidence,
 }: {
-  badge: string
+  badge?: string
   title: string
   icon: React.ReactNode
   content: string
-  isVerified: boolean
+  isVerified?: boolean
   evidence?: string
 }) {
   return (
-    <div className="rounded-lg border border-white/[0.08] bg-[#141416] p-5 space-y-3 flex flex-col justify-between">
-      <div className="space-y-2">
-        <div className="flex items-center justify-between pb-2 border-b border-white/[0.06]">
-          <div className="flex items-center gap-2">
-            {icon}
-            <h4 className="text-xs font-semibold text-white">{title}</h4>
-          </div>
-          <span
-            className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
-              isVerified
-                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-                : 'bg-zinc-800 text-zinc-400 border-white/10'
-            }`}
-          >
-            {isVerified ? 'Verified Fact' : 'Inferred Analysis'}
-          </span>
+    <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-5 space-y-3 flex flex-col justify-between">
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2 pb-2.5 border-b border-white/[0.06]">
+          {icon}
+          <h4 className="text-xs font-semibold text-white">{title}</h4>
         </div>
 
-        <p className="text-xs text-zinc-300 leading-relaxed font-sans">{content}</p>
+        <p className="text-xs text-zinc-300 leading-relaxed font-sans">
+          <FormattedText text={content} />
+        </p>
       </div>
 
       {evidence && (
-        <div className="pt-2 border-t border-white/[0.04] text-[11px] font-mono text-zinc-500 flex items-center gap-1.5">
-          <Check size={11} className={isVerified ? 'text-emerald-400' : 'text-zinc-500'} />
-          <span className="truncate">{evidence}</span>
+        <div className="pt-2 border-t border-white/[0.04] text-[11px] text-zinc-500 truncate">
+          {evidence}
         </div>
       )}
-    </div>
-  )
-}
-
-function AnalysisEvidenceBar({
-  analysis,
-}: {
-  analysis: NonNullable<GithubSummaryData['analysis']>
-}) {
-  return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-white/[0.06]">
-      <div className="rounded-[4px] bg-[#0c0d12] border border-white/[0.04] p-2.5 space-y-1">
-        <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
-          <Boxes size={13} className="text-emerald-400" />
-          <span>Files Analyzed</span>
-        </div>
-        <div className="font-mono text-base font-bold text-white">
-          {analysis.files_analyzed.length}
-        </div>
-      </div>
-
-      <div className="rounded-[4px] bg-[#0c0d12] border border-white/[0.04] p-2.5 space-y-1">
-        <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
-          <Code2 size={13} className="text-blue-400" />
-          <span>Entry Points</span>
-        </div>
-        <div
-          className="font-mono text-xs font-semibold text-zinc-200 truncate"
-          title={analysis.entry_points.join(', ')}
-        >
-          {analysis.entry_points.length ? analysis.entry_points[0] : 'None detected'}
-        </div>
-      </div>
-
-      <div className="rounded-[4px] bg-[#0c0d12] border border-white/[0.04] p-2.5 space-y-1">
-        <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
-          <Route size={13} className="text-purple-400" />
-          <span>Routes &amp; APIs</span>
-        </div>
-        <div className="font-mono text-base font-bold text-white">
-          {analysis.routes_and_endpoints.length}
-        </div>
-      </div>
-
-      <div className="rounded-[4px] bg-[#0c0d12] border border-white/[0.04] p-2.5 space-y-1">
-        <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
-          <Database size={13} className="text-amber-400" />
-          <span>Data Models</span>
-        </div>
-        <div
-          className="font-mono text-xs font-semibold text-zinc-200 truncate"
-          title={analysis.data_models.join(', ')}
-        >
-          {analysis.data_models.length ? `${analysis.data_models.length} schemas` : 'None detected'}
-        </div>
-      </div>
     </div>
   )
 }
@@ -553,7 +449,9 @@ function OverviewCard({
         <h4 className="text-sm font-semibold text-white tracking-tight">{title}</h4>
       </div>
 
-      <p className="text-xs text-zinc-300 leading-relaxed font-sans">{content}</p>
+      <p className="text-xs text-zinc-300 leading-relaxed font-sans">
+        <FormattedText text={content} />
+      </p>
 
       {isTechStack && bullets && bullets.length > 0 && (
         <div className="flex flex-wrap gap-1.5 pt-1">
@@ -571,9 +469,9 @@ function OverviewCard({
       {isFeatureList && bullets && bullets.length > 0 && (
         <ul className="space-y-2 pt-1">
           {bullets.slice(0, showDetails ? bullets.length : 5).map((feature, idx) => (
-            <li key={idx} className="flex items-start gap-2 text-xs text-zinc-200 font-sans">
+            <li key={idx} className="flex items-start gap-2 text-xs text-zinc-200 font-sans leading-relaxed">
               <CheckCircle2 size={14} className="text-emerald-400 mt-0.5 shrink-0" />
-              <span>{feature}</span>
+              <span><FormattedText text={feature} /></span>
             </li>
           ))}
         </ul>
@@ -582,14 +480,54 @@ function OverviewCard({
       {!isTechStack && !isFeatureList && bullets && bullets.length > 0 && (
         <ul className="space-y-2 pt-1">
           {bullets.slice(0, showDetails ? bullets.length : 4).map((bullet, idx) => (
-            <li key={idx} className="flex items-start gap-2 text-xs text-zinc-300 font-sans">
+            <li key={idx} className="flex items-start gap-2 text-xs text-zinc-300 font-sans leading-relaxed">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
-              <span>{bullet}</span>
+              <span><FormattedText text={bullet} /></span>
             </li>
           ))}
         </ul>
       )}
     </div>
+  )
+}
+
+function FormattedText({ text }: { text: string }) {
+  const cleaned = text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  const parts = cleaned.split(/(`[^`]+`|\*\*[^*]+\*\*)/g)
+  return (
+    <>
+      {parts.map((part, idx) => {
+        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+          return (
+            <code
+              key={idx}
+              className="px-1.5 py-0.5 mx-0.5 rounded bg-white/[0.07] border border-white/10 text-emerald-300 font-mono text-[11px]"
+            >
+              {part.slice(1, -1)}
+            </code>
+          )
+        }
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+          return (
+            <strong key={idx} className="font-semibold text-white">
+              {part.slice(2, -2)}
+            </strong>
+          )
+        }
+        return <span key={idx}>{part.replace(/[*_`~]/g, '')}</span>
+      })}
+    </>
   )
 }
 

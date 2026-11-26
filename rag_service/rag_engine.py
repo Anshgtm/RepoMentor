@@ -18,12 +18,29 @@ import os
 import re
 import math
 import json
+import zlib
 import urllib.request
 import urllib.error
+from pathlib import Path
 from html.parser import HTMLParser
 from typing import List, Dict, Any, Optional
 from collections import Counter
 import numpy as np
+
+# Load rag_service/.env automatically so GROQ_API_KEY is available regardless of working directory
+_ENV_PATH = Path(__file__).resolve().parent / ".env"
+if _ENV_PATH.exists():
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(dotenv_path=_ENV_PATH, override=False)
+    except Exception:
+        for _line in _ENV_PATH.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if "=" in _line and not _line.strip().startswith("#"):
+                _k, _v = _line.split("=", 1)
+                _k = _k.strip()
+                _v = _v.strip().strip('"').strip("'")
+                if _k and _k not in os.environ:
+                    os.environ[_k] = _v
 
 # LangChain Imports
 from langchain_core.documents import Document
@@ -34,21 +51,14 @@ from langchain_community.vectorstores import FAISS
 from langchain_community.retrievers import BM25Retriever
 
 
-TEACHER_SYSTEM_PROMPT = """You are RepoMentor, a patient, clear, and friendly personal coding mentor.
-Your primary mission is to help developers and complete beginners understand any GitHub repository in the simplest possible language.
+TEACHER_SYSTEM_PROMPT = """You are RepoMentor, a clear and helpful coding assistant.
+Answer ONLY what the user asked, using simple, plain English.
 
-CORE TEACHING PRINCIPLES:
-1. Simple English First: Use short, plain-English sentences. Avoid unnecessary jargon. When technical terms are essential, explain them immediately in brackets or plain words.
-2. What, Why, and How: For any code, file, or concept, always explain what it does, why it exists, and how it works.
-3. Real-World Analogies: Use concrete real-world comparisons (like a restaurant kitchen, a filing cabinet, a traffic controller, or a receptionist) to make concepts click.
-4. Trace Real Workflows: Connect the dots between frontend components, backend endpoints, database models, and external services using verified file paths.
-5. Strict Structure: When answering, structure your response with:
-   - **What it means**: Plain-English concept.
-   - **How it works**: Numbered, step-by-step walkthrough.
-   - **Files involved**: Real file paths and their exact roles.
-   - **Simple example / Analogy**: A relatable comparison or tiny code snippet.
-   - **In short**: A 1-2 sentence final takeaway.
-6. Absolute Technical Accuracy: Never invent files or features. Ground every claim in the provided repository evidence."""
+RULES:
+1. Be direct and concise: answer the exact question immediately without filler.
+2. Do NOT add forced sections like "How it works", "Files involved", "Analogy", or "Verified repository evidence" unless the user specifically asks for them.
+3. Only mention file names or technical details when directly needed to answer the question.
+4. Ground every claim in the provided repository code and never invent features."""
 
 
 class SimpleHTMLTextExtractor(HTMLParser):
@@ -148,23 +158,38 @@ class RepoWebLoader(BaseLoader):
 
 class LangChainSemanticEmbeddings(Embeddings):
     """
-    Dense 384-dimensional LangChain Embeddings model.
-    Produces unit-normalized dense vectors for exact cosine similarity in FAISS.
+    Deterministic, code-aware 384-dimensional LangChain Embeddings model.
+    Splits camelCase/snake_case identifiers and uses deterministic CRC32 hashing
+    for exact cosine similarity in FAISS.
     """
     def __init__(self, dimension: int = 384):
         self.dimension = dimension
 
+    @staticmethod
+    def _tokenize(text: str) -> List[str]:
+        raw_tokens = re.findall(r"[A-Za-z0-9_]{2,}", text)
+        tokens: List[str] = []
+        for tok in raw_tokens:
+            lower = tok.lower()
+            tokens.append(lower)
+            # Split camelCase and snake_case into sub-tokens for better code-to-NL matching
+            parts = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", tok).replace("_", " ").lower().split()
+            if len(parts) > 1:
+                tokens.extend(p for p in parts if len(p) >= 2)
+        return tokens
+
     def _hash_vector(self, text: str) -> np.ndarray:
         vec = np.zeros(self.dimension, dtype=np.float32)
-        words = re.findall(r"[A-Za-z0-9_]{2,}", text.lower())
+        words = self._tokenize(text)
         if not words:
             return vec
 
         term_freq = Counter(words)
         for word, freq in term_freq.items():
-            h1 = hash(word) % self.dimension
-            h2 = hash(word + "_2") % self.dimension
-            h3 = hash(word + "_3") % self.dimension
+            b = word.encode("utf-8")
+            h1 = zlib.crc32(b) % self.dimension
+            h2 = zlib.crc32(b + b"_2") % self.dimension
+            h3 = zlib.crc32(b + b"_3") % self.dimension
             weight = math.log1p(freq)
             vec[h1] += weight
             vec[h2] += weight * 0.5
@@ -189,20 +214,39 @@ def try_call_llm(prompt: str, system_prompt: str = TEACHER_SYSTEM_PROMPT) -> Opt
     openai_key = os.environ.get("OPENAI_API_KEY")
 
     if groq_key:
+        groq_model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
         try:
             from groq import Groq
             client = Groq(api_key=groq_key)
             messages = [{"role": "system", "content": system_prompt}] if system_prompt else []
             messages.append({"role": "user", "content": prompt})
             resp = client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
+                model=groq_model,
                 messages=messages,
                 temperature=0.3,
-                max_tokens=1200
+                max_tokens=2048
             )
-            return resp.choices[0].message.content
+            content = (resp.choices[0].message.content or "").strip()
+            if content:
+                return content
         except Exception:
-            pass
+            if groq_model != "llama-3.3-70b-versatile":
+                try:
+                    from groq import Groq
+                    client = Groq(api_key=groq_key)
+                    messages = [{"role": "system", "content": system_prompt}] if system_prompt else []
+                    messages.append({"role": "user", "content": prompt})
+                    resp = client.chat.completions.create(
+                        model="llama-3.3-70b-versatile",
+                        messages=messages,
+                        temperature=0.3,
+                        max_tokens=1600
+                    )
+                    content = (resp.choices[0].message.content or "").strip()
+                    if content:
+                        return content
+                except Exception:
+                    pass
 
     if gemini_key:
         try:
@@ -231,6 +275,26 @@ def try_call_llm(prompt: str, system_prompt: str = TEACHER_SYSTEM_PROMPT) -> Opt
             return resp.choices[0].message.content
         except Exception:
             pass
+
+    # Optional local Ollama support (free, zero API key if Ollama is running locally)
+    ollama_model = os.environ.get("OLLAMA_MODEL", "llama3.2")
+    try:
+        req = urllib.request.Request(
+            "http://127.0.0.1:11434/api/generate",
+            data=json.dumps({
+                "model": ollama_model,
+                "prompt": f"{system_prompt}\n\n{prompt}" if system_prompt else prompt,
+                "stream": False,
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if data.get("response"):
+                return data["response"]
+    except Exception:
+        pass
 
     return None
 
@@ -402,19 +466,32 @@ class RagEngine:
         except Exception:
             self.bm25_retriever = None
 
+    @staticmethod
+    def _query_terms(query: str) -> List[str]:
+        stop_words = {
+            "what", "where", "when", "which", "who", "whom", "whose", "why", "how",
+            "does", "do", "did", "is", "are", "was", "were", "can", "could", "should",
+            "would", "the", "a", "an", "and", "or", "in", "on", "at", "to", "for",
+            "of", "with", "this", "that", "these", "those", "it", "its", "me", "my",
+            "you", "your", "i", "am", "about", "explain", "tell", "show", "used", "use",
+        }
+        tokens = re.findall(r"[A-Za-z0-9_]{2,}", query.lower())
+        return [t for t in tokens if t not in stop_words]
+
     def search_hybrid(self, query: str, top_k: int = 5) -> List[Dict[str, Any]]:
-        """Multi-Algorithm Ensemble Retrieval: FAISS Cosine Sim + MMR Diversity + BM25 Lexical + RRF."""
+        """Multi-Algorithm Ensemble Retrieval: FAISS Cosine Sim + MMR + BM25 + File/Symbol Boost."""
         if not self.chunks:
             return []
 
+        query_terms = self._query_terms(query)
         doc_scores: Dict[str, float] = Counter()
         doc_store: Dict[str, Document] = {}
 
         if self.vector_store:
             try:
-                sim_results = self.vector_store.similarity_search_with_score(query, k=top_k * 2)
-                for rank, (doc, distance) in enumerate(sim_results):
-                    doc_id = doc.page_content[:120]
+                sim_results = self.vector_store.similarity_search_with_score(query, k=top_k * 3)
+                for rank, (doc, _distance) in enumerate(sim_results):
+                    doc_id = f"{doc.metadata.get('file_path','')}:{doc.metadata.get('start_line',1)}:{doc.page_content[:80]}"
                     doc_store[doc_id] = doc
                     doc_scores[doc_id] += 1.0 / (60.0 + rank)
             except Exception:
@@ -423,7 +500,7 @@ class RagEngine:
             try:
                 mmr_results = self.vector_store.max_marginal_relevance_search(query, k=top_k, fetch_k=top_k * 3, lambda_mult=0.65)
                 for rank, doc in enumerate(mmr_results):
-                    doc_id = doc.page_content[:120]
+                    doc_id = f"{doc.metadata.get('file_path','')}:{doc.metadata.get('start_line',1)}:{doc.page_content[:80]}"
                     doc_store[doc_id] = doc
                     doc_scores[doc_id] += 0.85 / (60.0 + rank)
             except Exception:
@@ -432,16 +509,30 @@ class RagEngine:
         if self.bm25_retriever:
             try:
                 bm25_results = self.bm25_retriever.get_relevant_documents(query)
-                for rank, doc in enumerate(bm25_results[:top_k * 2]):
-                    doc_id = doc.page_content[:120]
+                for rank, doc in enumerate(bm25_results[:top_k * 3]):
+                    doc_id = f"{doc.metadata.get('file_path','')}:{doc.metadata.get('start_line',1)}:{doc.page_content[:80]}"
                     doc_store[doc_id] = doc
                     doc_scores[doc_id] += 1.1 / (60.0 + rank)
             except Exception:
                 pass
 
+        # Exact filename, symbol, and keyword boost across all chunks so specific questions always find relevant code
+        if query_terms:
+            for chunk in self.chunks:
+                fpath = (chunk.metadata.get("file_path") or "").lower()
+                text_lower = chunk.page_content.lower()
+                path_hits = sum(1 for t in query_terms if t in fpath)
+                text_hits = sum(1 for t in query_terms if t in text_lower)
+                if path_hits > 0 or text_hits > 0:
+                    doc_id = f"{chunk.metadata.get('file_path','')}:{chunk.metadata.get('start_line',1)}:{chunk.page_content[:80]}"
+                    doc_store[doc_id] = chunk
+                    source_type = chunk.metadata.get("source_type", "source_code")
+                    code_bonus = 0.015 if source_type == "source_code" else 0.0
+                    doc_scores[doc_id] += (path_hits * 0.04) + (min(text_hits, 5) * 0.012) + code_bonus
+
         if not doc_scores:
             for i, chunk in enumerate(self.chunks[:top_k]):
-                doc_id = chunk.page_content[:120]
+                doc_id = f"{chunk.metadata.get('file_path','')}:{chunk.metadata.get('start_line',1)}:{chunk.page_content[:80]}"
                 doc_store[doc_id] = chunk
                 doc_scores[doc_id] = 1.0 / (i + 1)
 
@@ -466,25 +557,6 @@ class RagEngine:
             })
             if len(results) >= top_k:
                 break
-
-        # Retrieve related files (Part 4 requirement: link routes, services, models)
-        if len(results) < top_k and results:
-            top_file = results[0]["file_path"].lower()
-            existing_paths = {r["file_path"].lower() for r in results}
-            for c in self.chunks:
-                c_path = c.metadata.get("file_path", "").lower()
-                if c_path not in existing_paths and any(term in c_path for term in ["model", "schema", "service", "route", "controller"]):
-                    results.append({
-                        "score": 82.5,
-                        "file_path": c.metadata.get("file_path"),
-                        "start_line": c.metadata.get("start_line", 1),
-                        "end_line": c.metadata.get("end_line", len(c.page_content.split("\n"))),
-                        "source_type": "related_component",
-                        "content": c.page_content
-                    })
-                    existing_paths.add(c_path)
-                    if len(results) >= top_k:
-                        break
 
         return results
 
@@ -575,8 +647,34 @@ class RagEngine:
 
         display_name = repo_name.replace("-", " ").replace("_", " ").title()
 
-        # 1. What is this project?
-        what_is = overview.get("what_the_project_is", {}).get("content") or summary_obj.get("project_description") or f"{display_name} is an application built to help users interact with software workflows efficiently."
+        # 1. What is this project? (Use TextRank on README + overview when available for clearest plain-English sentences)
+        what_is = overview.get("what_the_project_is", {}).get("content") or summary_obj.get("project_description") or f"{display_name} is an application built to help users work with software workflows simply."
+        readme_docs = [d.page_content for d in self.documents if "readme" in (d.metadata.get("file_path") or "").lower()]
+        if readme_docs and not summary_obj.get("project_description"):
+            cleaned_readme = re.sub(r"```[\s\S]*?```", " ", readme_docs[0])
+            cleaned_readme = re.sub(r"^#+\s+.*$", " ", cleaned_readme, flags=re.MULTILINE)
+            cleaned_readme = re.sub(r"!\[[^\]]*\]\([^)]*\)|<[^>]+>|https?://\S+", " ", cleaned_readme)
+            sentences = [
+                re.sub(r"\s+", " ", s).strip()
+                for s in re.split(r"(?<=[.!?])\s+", cleaned_readme)
+                if 30 <= len(s.strip()) <= 240 and not s.strip().startswith(("$", "npm ", "pip ", "git "))
+            ]
+            if len(sentences) >= 2:
+                vecs = np.array(self.embeddings.embed_documents(sentences[:20]), dtype=np.float32)
+                sim = vecs @ vecs.T
+                scores = sim.sum(axis=1)
+                top_idx = sorted(np.argsort(-scores)[:2].tolist())
+                extracted = " ".join(sentences[i] for i in top_idx)
+                if len(extracted) > 40:
+                    what_is = extracted
+
+        # Optional LLM polish for ultra-simple plain English if an LLM key or local Ollama is available
+        llm_headline = try_call_llm(
+            f"Rewrite this project summary in 2 very simple, friendly sentences for a complete beginner (no jargon):\nProject: {display_name}\nContext: {what_is}\nTechnologies: {', '.join(analysis.get('technologies') or [])}",
+            system_prompt="You explain software in the simplest possible everyday English. Return only 2 short sentences."
+        )
+        if llm_headline and 20 < len(llm_headline.strip()) < 500:
+            what_is = llm_headline.strip()
 
         # 2. What problem does it solve?
         problem = overview.get("problem_it_solves", {}).get("content") or "It eliminates manual busywork, simplifies complex developer workflows, and provides an organized system for managing tasks without confusion."
@@ -626,53 +724,85 @@ class RagEngine:
         files_indexed = [c.metadata.get("file_path", "") for c in self.chunks]
         folder_explanations = self._explain_folder_structure(files_indexed, analysis)
 
-        # 7. How do the different parts work together?
-        parts_harmony = [
-            {
-                "step": 1,
-                "title": "User Request",
-                "explanation": "You take an action in your web browser (like clicking a button or opening a page). The frontend captures your click."
-            },
-            {
-                "step": 2,
-                "title": "Server Check & Logic",
-                "explanation": "The frontend sends a request over the network to the backend server. The server verifies your input and runs the business logic."
-            },
-            {
-                "step": 3,
-                "title": "Data Retrieval or Calculation",
-                "explanation": "If data needs to be saved or loaded, the server talks to the database or external APIs (like GitHub) to gather the facts."
-            },
-            {
-                "step": 4,
-                "title": "Friendly Response",
-                "explanation": "The server packages the finished result and sends it back to the browser, which updates the screen with cards and diagrams."
-            }
-        ]
+        # 7. How do the different parts work together? (Derived from actual repo architecture)
+        parts_harmony = []
+        ui_files = analysis.get("ui_files") or []
+        entry_points = analysis.get("entry_points") or []
+        routes = analysis.get("routes_and_endpoints") or []
+        services = analysis.get("service_files") or []
+        models = analysis.get("data_models") or []
 
-        # 8. How can someone run this project locally?
+        if ui_files:
+            parts_harmony.append({
+                "step": len(parts_harmony) + 1,
+                "title": "User Interface",
+                "explanation": f"UI components ({', '.join(ui_files[:3])}) render screens and capture user actions."
+            })
+        if entry_points:
+            parts_harmony.append({
+                "step": len(parts_harmony) + 1,
+                "title": "Application Entry",
+                "explanation": f"Execution initializes in {', '.join(entry_points[:2])}, loading environment config and wiring modules."
+            })
+        if routes:
+            parts_harmony.append({
+                "step": len(parts_harmony) + 1,
+                "title": "Routing & API Layer",
+                "explanation": f"Endpoints ({', '.join(routes[:3])}) validate incoming payloads and dispatch requests."
+            })
+        if services:
+            parts_harmony.append({
+                "step": len(parts_harmony) + 1,
+                "title": "Service & Business Logic",
+                "explanation": f"Core modules ({', '.join(services[:3])}) process data, call integrations, and compute results."
+            })
+        if models:
+            parts_harmony.append({
+                "step": len(parts_harmony) + 1,
+                "title": "Data Models & Persistence",
+                "explanation": f"Schemas ({', '.join(models[:3])}) define record structure and store state."
+            })
+        if not parts_harmony:
+            parts_harmony = [
+                {"step": 1, "title": "Entry & Config", "explanation": f"Modules in {repo_name} load configuration from project manifests."},
+                {"step": 2, "title": "Core Execution", "explanation": "Source modules process inputs and return computed outputs."}
+            ]
+
+        # 8. How can someone run this project locally? (Derived from detected manifests & scripts)
+        pkg_scripts = analysis.get("package_scripts") or {}
+        manifests = analysis.get("dependency_manifests") or []
+        has_python = any(m.endswith(("requirements.txt", "pyproject.toml")) for m in manifests)
+        has_node = any(m.endswith("package.json") for m in manifests)
+        install_cmd = "npm install" if has_node and not has_python else ("pip install -r requirements.txt" if has_python and not has_node else "npm install  # and/or pip install -r requirements.txt")
+        run_cmd = next(iter(pkg_scripts.values()), "npm run dev" if has_node else ("python main.py" if has_python else "See project README"))
+
         local_run_steps = [
             {
                 "step": 1,
-                "command": "git clone <repository-url>",
-                "explanation": "Download a fresh copy of the codebase to your local computer."
+                "command": f"git clone {self.metadata.get('github_url') or '<repository-url>'}",
+                "explanation": "Clone the repository to your local machine."
             },
             {
                 "step": 2,
-                "command": "npm install  (or pip install -r requirements.txt)",
-                "explanation": "Install all outside libraries and helper tools the project needs to work."
+                "command": install_cmd,
+                "explanation": f"Install dependencies declared in {', '.join(manifests[:2]) or 'the project manifest'}."
             },
             {
                 "step": 3,
-                "command": "cp .env.example .env",
-                "explanation": "Set up your configuration file for ports and keys (if the project uses one)."
-            },
-            {
-                "step": 4,
-                "command": "npm run dev",
-                "explanation": "Start the development server and open http://localhost in your browser to try it out."
+                "command": run_cmd,
+                "explanation": f"Start {display_name} using the project's detected entry/dev command."
             }
         ]
+
+        core_parts = []
+        if ui_files:
+            core_parts.append({"name": "Frontend UI", "explanation": f"{len(ui_files)} UI files including {', '.join(ui_files[:2])}."})
+        if routes or services:
+            core_parts.append({"name": "Backend & Services", "explanation": f"{len(routes)} endpoints and {len(services)} service modules."})
+        if models:
+            core_parts.append({"name": "Data Models", "explanation": f"Schemas defined in {', '.join(models[:2])}."})
+        if not core_parts:
+            core_parts.append({"name": "Core Modules", "explanation": f"{len(self.chunks)} indexed chunks across {repo_name}."})
 
         return {
             "title": f"Beginner Guide to {display_name}",
@@ -688,17 +818,12 @@ class RagEngine:
             "how_to_run_locally": local_run_steps,
             # Metadata & Compatibility
             "tech_stack": [t["name"] for t in tech_with_reasons],
-            "entry_points": analysis.get("entry_points") or ["server.ts"],
-            "core_parts": [
-                {"name": "Frontend (User Interface)", "explanation": "The screens and buttons you interact with."},
-                {"name": "Backend (The Brain)", "explanation": "Processes instructions and controls the workflow."},
-                {"name": "Data Storage", "explanation": "Keeps records safe so nothing disappears on reload."},
-                {"name": "Integrations", "explanation": "Connects with GitHub and tools to extract fresh insights."}
-            ],
+            "entry_points": entry_points or (files_indexed[:1] if files_indexed else ["README.md"]),
+            "core_parts": core_parts,
             "how_data_flows": [p["explanation"] for p in parts_harmony],
             "total_files_indexed": len(self.chunks),
             "loaded_urls": self.loaded_urls,
-            "free_guarantee": "Explained like a personal coding mentor using RepoMentor LangChain RAG."
+            "free_guarantee": "Grounded in static code analysis and LangChain FAISS + BM25 retrieval."
         }
 
     def answer_query(self, query: str, repo_name: str = "Repository", context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -718,240 +843,167 @@ class RagEngine:
         top_file = retrieved[0]["file_path"] if retrieved else "the codebase"
 
         # 1. LLM Generation if Key is Provided
-        snippets = "\n\n".join([f"[{r['file_path']} lines {r['start_line']}-{r['end_line']}]:\n{r['content']}" for r in retrieved[:3]])
+        snippets = "\n\n".join([f"[{r['file_path']} lines {r['start_line']}-{r['end_line']}]:\n{r['content']}" for r in retrieved[:4]])
         prompt = f"""User Question: {query}
 Repository Name: {repo_name}
-Verified Code Evidence:
+Relevant Code Context:
 {snippets}
 
-Explain this to a beginner following our Core Product Philosophy:
-1. Explain in simple English with short sentences and minimal jargon.
-2. Structure your response using these exact section headers:
-   ### What it means
-   (1-2 simple sentences explaining the concept)
-
-   ### How it works
-   (Step-by-step numbered breakdown)
-
-   ### Files involved
-   (Mention the exact file paths and their responsibilities)
-
-   ### Simple example / Analogy
-   (A real-world comparison or simple example)
-
-   ### In short
-   (One or two sentence summary)
-"""
+Answer ONLY what the user asked in clear, simple plain English.
+Do not include "How it works", "Files involved", "Analogy", or "Code evidence" sections unless the user asked for them. Keep your answer focused, direct, and easy to read."""
         llm_answer = try_call_llm(prompt, TEACHER_SYSTEM_PROMPT)
-        if llm_answer and len(llm_answer.strip()) > 50:
+        if llm_answer and len(llm_answer.strip()) > 20:
             return {
                 "answer": llm_answer.strip(),
-                "simplest_explanation": f"Explained like a coding mentor using LangChain FAISS Vector DB and verified code evidence.",
-                "sources": [
-                    {
-                        "file_path": r["file_path"],
-                        "start_line": r["start_line"],
-                        "end_line": r["end_line"],
-                        "relevance_score": r["score"],
-                        "preview": r["content"][:220] + "..."
-                    }
-                    for r in retrieved
-                ],
+                "simplest_explanation": "",
+                "sources": [],
                 "model_mode": "teacher_llm_rag",
                 "query": query
             }
 
-        # 2. Local Semantic Teacher Synthesis (Deterministic & Always Available)
+        # 2. Evidence-Driven Local RAG Synthesis (Grounded in retrieved chunks, never generic boilerplate)
         analysis = self.metadata.get("analysis") or {}
         overview = self.metadata.get("project_overview") or {}
+        query_terms = self._query_terms(query)
 
-        # Intent Classification & Teacher Responses:
-        # -------------------------------------------------------------
-        # Intent A: Project Overview / "What is this?" / "Explain simply"
-        # -------------------------------------------------------------
-        if any(k in query_lower for k in ["what is", "explain this project", "overview", "what does this do", "purpose", "like i am 5", "simple terms"]):
-            what_is = overview.get("what_the_project_is", {}).get("content") or f"{repo_name} is an application designed to make complex coding tasks approachable."
-            answer = f"""### What it means
-{what_is}
+        def extract_chunk_details(chunk: Dict[str, Any]) -> Dict[str, Any]:
+            content = chunk.get("content", "")
+            lines = content.splitlines()
+            symbols = re.findall(
+                r"(?:export\s+(?:async\s+)?(?:function|const|class|type|interface)|(?:async\s+)?def|class)\s+([A-Za-z0-9_]+)",
+                content,
+            )
+            routes_found = re.findall(
+                r"(?:app|router)\.(get|post|put|patch|delete)\s*\(\s*[`'\"]([^`'\"]+)",
+                content,
+                flags=re.IGNORECASE,
+            )
+            scored_lines = []
+            for idx, line in enumerate(lines):
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                low = stripped.lower()
+                hits = sum(1 for t in query_terms if t in low)
+                if hits > 0:
+                    scored_lines.append((hits, idx, stripped))
+            scored_lines.sort(key=lambda x: x[0], reverse=True)
+            best_lines = [item[2] for item in scored_lines[:4]] or [l.strip() for l in lines if l.strip()][:4]
+            return {
+                "symbols": list(dict.fromkeys(symbols))[:6],
+                "routes": [f"{m.upper()} {p}" for m, p in routes_found][:4],
+                "best_lines": best_lines,
+            }
 
-### How it works
-1. **User interaction:** You interact with the application through clear screens and intuitive controls.
-2. **Coordinated teamwork:** The frontend collects your intentions and hands them over to the backend server.
-3. **Smart processing:** The server uses specialized helper files to parse data, verify inputs, and fetch external information.
-4. **Instant feedback:** Results are translated into visual cards and summaries that anyone can understand.
-
-### Files involved
-- **`README.md`**: Provides the official project introduction and background details.
-- **`package.json`**: Lists all tools and libraries the project depends on.
-- **`{top_file}`**: Implements core application logic found in the codebase.
-
-### Simple example / Analogy
-Think of this project like a well-run library:
-- The **frontend** is the reception desk where you ask for a book.
-- The **backend server** is the librarian who checks the catalog.
-- The **database** is the organized bookshelf where knowledge is safely stored.
-
-### In short
-{repo_name} simplifies an otherwise complicated task by dividing responsibilities between user-friendly screens and a capable backend."""
-
-            simplest_takeaway = f"{repo_name} is a software tool designed to organize workflows and make complex code simple."
-
-        # -------------------------------------------------------------
-        # Intent B: Where does execution start? / Entrypoint
-        # -------------------------------------------------------------
-        elif any(k in query_lower for k in ["start", "entry", "begin", "where does", "bootstrap", "kick off", "lifecycle"]):
-            entry_points = analysis.get("entry_points") or ["server.ts", "src/main.tsx"]
-            main_entry = entry_points[0] if entry_points else "server.ts"
-
-            answer = f"""### What it means
-Execution means running the program. The "entry point" is the first file the computer reads when you start the project—just like opening the front door of a building.
-
-### How it works
-When you run the start command, the program follows these steps in **`{main_entry}`**:
-1. **Reads Settings:** Loads environment variables (like port numbers and passwords) from your configuration.
-2. **Sets Up Security & Helpers:** Configures security guards (like CORS) and tools to understand JSON messages.
-3. **Opens Communication Doors:** Connects the API pathways and starts listening for incoming user clicks and web requests.
-
-### Files involved
-- **`{main_entry}`**: The master control switch where startup logic lives.
-- **`package.json`**: Contains the `dev` or `start` scripts that tell your computer to execute `{main_entry}`.
-
-### Simple example / Analogy
-Starting a car: turning the key doesn't drive down the road immediately—it wakes up the electrical system, checks oil levels, and gets the engine idling ready for your command. That is what `{main_entry}` does.
-
-### In short
-Execution begins in `{main_entry}`, which wakes up the server, sets the rules, and waits for incoming requests."""
-
-            simplest_takeaway = f"Execution begins in `{main_entry}`, which starts the server and initializes the system."
-
-        # -------------------------------------------------------------
-        # Intent C: Authentication & Security
-        # -------------------------------------------------------------
-        elif any(k in query_lower for k in ["auth", "login", "jwt", "password", "security", "token", "register"]):
-            answer = f"""### What it means
-Authentication is how the application checks who you are before letting you see private information or make changes.
-
-### How it works
-1. **Submitting credentials:** You type your email and password on the login screen.
-2. **Safe comparison:** The server does not look at your raw password. Instead, it turns it into a scrambled code (cryptographic hash) and checks if it matches the stored record.
-3. **Issuing a digital pass:** If the password matches, the server hands your browser a secure digital badge called a **JWT (JSON Web Token)**.
-4. **Authorized visits:** Every time you visit a protected page, your browser automatically flashes this badge so you don't have to re-type your password.
-
-### Files involved
-- **`{top_file}`**: Verifies login requests and checks credentials against security rules.
-- **Middleware files**: Act like security guards at the door, making sure every request has a valid token before allowing access.
-
-### Simple example / Analogy
-A wristband at a concert. You show your ID once at the ticket booth to get the wristband. Afterwards, the security guards at every gate simply check your wristband without checking your passport again.
-
-### In short
-The application uses secure password hashing and digital token wristbands (JWTs) to protect user accounts without slowing down navigation."""
-
-            simplest_takeaway = "Authentication checks scrambled passwords and hands out secure digital wristbands (JWTs) for safe access."
-
-        # -------------------------------------------------------------
-        # Intent D: Database & Data Storage
-        # -------------------------------------------------------------
-        elif any(k in query_lower for k in ["database", "mongo", "db", "sql", "storage", "schema", "model", "save"]):
-            models = analysis.get("data_models") or ["models/Workspace.ts", "models/User.ts"]
-            first_model = models[0] if models else "database schema"
-
-            answer = f"""### What it means
-A database is the application's permanent filing cabinet. Without it, everything you did would vanish the second you refreshed your browser.
-
-### How it works
-1. **Defining the blueprint:** Schemas (like **`{first_model}`**) outline exactly what a valid record looks like (e.g. every user must have an email and a creation date).
-2. **Connecting to storage:** The server opens a secure tunnel to the database engine (such as MongoDB or PostgreSQL).
-3. **Saving & loading:** When you save a project, the server writes the record into storage. When you return tomorrow, it reads the record back out.
-4. **Safety net:** If a full database isn't running locally, the application can use temporary memory storage so you can still test features.
-
-### Files involved
-- **`{first_model}`**: The blueprint that defines what information is stored and enforces data rules.
-- **`{top_file}`**: Executes the create, read, update, and delete actions when the user asks for data.
-
-### Simple example / Analogy
-A digital filing cabinet with pre-printed forms. You cannot throw random scrap paper into the cabinet—every entry must be filled out on the official form (`{first_model}`) before being filed away.
-
-### In short
-Data is saved in structured models like `{first_model}` so your work remains safe across browser refreshes."""
-
-            simplest_takeaway = f"Data is permanently organized through structured blueprints ({first_model}) and safely stored."
-
-        # -------------------------------------------------------------
-        # Intent E: How to Run & Test
-        # -------------------------------------------------------------
-        elif any(k in query_lower for k in ["run", "test", "setup", "install", "command", "build", "how do i", "locally"]):
-            answer = f"""### What it means
-Running the project locally means putting a live copy of this software onto your own computer so you can experiment with it without touching the production site.
-
-### How it works
-Follow these straightforward steps in your computer's terminal:
-1. **Install dependencies:** Download the supporting libraries listed in `package.json`:
-   ```bash
-   npm install
-   ```
-2. **Start the development server:** Launch the local server and live-reloading client:
-   ```bash
-   npm run dev
-   ```
-3. **Verify the code:** Check for errors and verify everything compiles cleanly:
-   ```bash
-   npm run typecheck
-   ```
-
-### Files involved
-- **`package.json`**: Contains the scripts (`dev`, `build`, `typecheck`) that trigger each command.
-- **`.env.example`**: Shows you what secret keys or ports need to be configured before starting.
-
-### Simple example / Analogy
-Assembling flat-pack furniture. `package.json` is the instruction sheet, `npm install` brings all the screws and tools into your room, and `npm run dev` stands the desk up so you can use it.
-
-### In short
-Run `npm install` to download dependencies, then `npm run dev` to start your personal development server."""
-
-            simplest_takeaway = "Install libraries with `npm install` and start your local test environment with `npm run dev`."
-
-        # -------------------------------------------------------------
-        # Intent F: Default / Specific Code Question
-        # -------------------------------------------------------------
+        if not retrieved:
+            answer = f"No indexed source files were available yet to answer \"{query}\" for {repo_name}. Open the repository overview first so the files can be indexed."
         else:
-            answer = f"""### What it means
-This question relates to how the project handles **"{query}"**. In this codebase, that responsibility is concentrated in **`{top_file}`**.
+            top_chunk = retrieved[0]
+            top_details = extract_chunk_details(top_chunk)
+            top_symbols = top_details["symbols"]
+            top_routes = top_details["routes"]
 
-### How it works
-1. **Receiving instructions:** The file reads the request and checks any parameters passed into it.
-2. **Executing logic:** It coordinates with helper functions and verified modules to compute the result.
-3. **Returning evidence:** The outcome is delivered to the surrounding architecture so the application can proceed smoothly.
-
-### Files involved
-- **`{top_file}`**: The verified file implementing this part of the application.
-- **Supporting modules**: Connect this file to the rest of the project pipeline.
-
-### Simple example / Analogy
-A specialized department in an office: rather than everyone trying to do everything, `{top_file}` handles this one specific task and reports the answer back to the rest of the team.
-
-### In short
-Relevant logic for "{query}" is organized in `{top_file}`, which executes the necessary steps based on verified repository evidence."""
-
-            simplest_takeaway = f"Relevant logic for your question is organized in `{top_file}`."
+            if any(k in query_lower for k in ["explain this project", "what is this project", "what does this do", "like i am 5"]):
+                answer = overview.get("what_the_project_is", {}).get("content") or f"{repo_name} is implemented across {len(self.documents)} indexed files."
+            else:
+                details_parts = []
+                if top_symbols:
+                    details_parts.append(f"defines {', '.join(top_symbols[:4])}")
+                if top_routes:
+                    details_parts.append(f"handles {', '.join(top_routes[:3])}")
+                detail_text = " and ".join(details_parts) if details_parts else "contains the relevant implementation"
+                matched_line = top_details["best_lines"][0][:140] if top_details["best_lines"] else ""
+                answer = f"In {repo_name}, this is handled in `{top_file}` (lines {top_chunk['start_line']}–{top_chunk['end_line']}), which {detail_text}."
+                if matched_line:
+                    answer += f"\n\nKey line: `{matched_line}`"
 
         return {
             "answer": answer,
-            "simplest_explanation": simplest_takeaway,
-            "sources": [
-                {
-                    "file_path": r["file_path"],
-                    "start_line": r["start_line"],
-                    "end_line": r["end_line"],
-                    "relevance_score": r["score"],
-                    "preview": r["content"][:220] + "..."
-                }
-                for r in retrieved
-            ],
+            "simplest_explanation": "",
+            "sources": [],
             "model_mode": "teacher_local_rag",
             "query": query
         }
 
+
+    def simplify_overview(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Use Groq GPT-OSS 120B (when configured) to generate an ultra-simple, beginner-friendly JSON overview."""
+        repo_name = payload.get("repository_name", "Repository")
+        description = payload.get("description") or ""
+        language = payload.get("language") or ""
+        readme = (payload.get("readme") or "")[:3000]
+        analysis = payload.get("analysis") or {}
+        files = payload.get("files") or []
+        file_snippets = "\n".join(
+            f"- {f.get('file_path')}: {(f.get('file_content') or '')[:400].replace(chr(10), ' ')}"
+            for f in files[:10]
+            if f.get("file_path")
+        )
+
+        prompt = f"""Explain the GitHub repository "{repo_name}" in the SIMPLEST possible plain English so a complete beginner can understand it immediately.
+Avoid technical jargon, raw HTTP method strings, or complex wording.
+
+Repository metadata:
+- Description: {description}
+- Primary language: {language}
+- Technologies: {', '.join(analysis.get('technologies') or [])}
+- Entry points: {', '.join(analysis.get('entry_points') or [])}
+- Routes count: {len(analysis.get('routes_and_endpoints') or [])}
+- Data models: {', '.join(analysis.get('data_models') or [])}
+
+README excerpt:
+{readme}
+
+Key source file excerpts:
+{file_snippets}
+
+Return ONLY valid JSON with these exact keys (no markdown fences, no asterisks, no backticks, no step prefixes like "Step 1:" or "1.", just clean plain-English sentences):
+{{
+  "what_it_does": "2 simple, friendly sentences explaining what this project does for a user.",
+  "problem_it_solves": "1-2 simple sentences explaining what problem it solves.",
+  "who_it_is_for": "1-2 simple sentences explaining who benefits from this project.",
+  "how_it_works_steps": [
+    "Plain English sentence for the first step",
+    "Plain English sentence for the second step",
+    "Plain English sentence for the third step",
+    "Plain English sentence for the fourth step"
+  ],
+  "key_features": [
+    "Simple feature 1",
+    "Simple feature 2",
+    "Simple feature 3",
+    "Simple feature 4"
+  ]
+}}"""
+        raw = try_call_llm(
+            prompt,
+            system_prompt="You are RepoMentor. Output ONLY valid JSON. Use the simplest, clearest everyday English with zero jargon or markdown symbols."
+        )
+        if raw:
+            try:
+                cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE)
+                match = re.search(r"\{[\s\S]*\}", cleaned)
+                if match:
+                    parsed = json.loads(match.group(0))
+                    if isinstance(parsed, dict) and parsed.get("what_it_does"):
+                        def _clean_item(val: Any) -> str:
+                            s = str(val or "").strip()
+                            s = re.sub(r"^[\s*•\-]+", "", s)
+                            s = re.sub(r"^(?:step\s*\d+\s*[:.)\-–—]*|\d+\s*[.)\-–—]+)\s*", "", s, flags=re.IGNORECASE)
+                            s = re.sub(r"[*_`#]", "", s)
+                            return re.sub(r"\s+", " ", s).strip()
+
+                        if isinstance(parsed.get("how_it_works_steps"), list):
+                            parsed["how_it_works_steps"] = [_clean_item(x) for x in parsed["how_it_works_steps"] if _clean_item(x)]
+                        if isinstance(parsed.get("key_features"), list):
+                            parsed["key_features"] = [_clean_item(x) for x in parsed["key_features"] if _clean_item(x)]
+                        for k in ("what_it_does", "problem_it_solves", "who_it_is_for"):
+                            if isinstance(parsed.get(k), str):
+                                parsed[k] = _clean_item(parsed[k])
+                        return {"ok": True, "model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b"), "overview": parsed}
+            except Exception:
+                pass
+        return {"ok": False}
 
 # Global singleton engine
 rag_instance = RagEngine()
@@ -965,6 +1017,10 @@ if __name__ == "__main__":
             action = data.get("action", "query")
             payload = data.get("payload", {})
             repo_name = payload.get("repository_name", "Repository")
+
+            if action == "simplify_overview":
+                print(json.dumps(rag_instance.simplify_overview(payload)))
+                sys.exit(0)
 
             rag_instance.index_repository(payload)
 

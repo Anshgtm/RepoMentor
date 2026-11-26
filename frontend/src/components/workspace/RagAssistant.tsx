@@ -9,32 +9,30 @@ import {
   Terminal,
   HelpCircle,
   Lightbulb,
-  Cpu,
   RefreshCw,
   Layers,
   Route,
   ArrowRight,
   ExternalLink,
   Globe,
-  Database,
-  Search,
   BookOpen,
   Users,
   Target,
   Wrench,
   FolderTree,
   PlayCircle,
+  X,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import type { RagAnswer, RagSummary, Workspace } from '../../types/api'
 
 const SUGGESTED_QUESTIONS = [
-  '💡 Explain this project like I am 5',
-  '🚀 Where does execution start?',
-  '🔐 How does authentication & login work?',
-  '🗄️ What database or storage is used?',
-  '📁 Explain the folder structure and file roles',
-  '🛠️ How can I run and test this locally?',
+  'Explain this project in simple terms',
+  'Where does execution start?',
+  'How does authentication and login work?',
+  'What database or storage is used?',
+  'Explain the folder structure and file roles',
+  'How can I run and test this locally?',
 ]
 
 export function RagAssistant({
@@ -135,129 +133,86 @@ export function RagAssistant({
 
   return (
     <div className="space-y-6">
-      {/* Top Banner Header */}
-      <div className="p-6 rounded-[8px] border border-white/[0.08] bg-[#141416] space-y-4 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
+      {/* Clean Assistant Header */}
+      <div className="p-5 sm:p-6 rounded-lg border border-white/[0.08] bg-[#111216] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 font-mono text-[11px] font-semibold">
-              <Cpu size={12} />
-              <span>CORE PHILOSOPHY • SIMPLE REPOSITORY UNDERSTANDING</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white font-heading">
-              RepoMentor Coding Mentor
+            <h2 className="text-lg font-semibold tracking-tight text-white">
+              Repository Assistant
             </h2>
-            <p className="text-xs sm:text-[13px] text-zinc-300 font-sans leading-relaxed max-w-2xl">
-              Like a personal senior coding mentor who has studied this entire repository. Explaining what code does, why it exists, and how it works in simple English without gatekeeping jargon.
+            <p className="text-xs text-zinc-400 leading-relaxed max-w-2xl">
+              Ask questions about this codebase or generate a plain-English guide backed by source files.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 p-1 rounded-md bg-[#0b0c10] border border-white/[0.08] shrink-0">
             <button
               type="button"
-              onClick={handleGenerateSummary}
-              disabled={summaryLoading}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-semibold transition-all cursor-pointer shadow-sm"
+              onClick={() => setMode('qa')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
+                mode === 'qa'
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
             >
-              <Sparkles size={14} className={summaryLoading ? 'animate-spin' : ''} />
-              <span>{summaryLoading ? 'Synthesizing...' : '8-Part Beginner Overview'}</span>
+              <MessageSquare size={13} />
+              <span>Ask Questions</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMode('summary')
+                if (!summary) handleGenerateSummary()
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
+                mode === 'summary'
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <BookOpen size={13} />
+              <span>{summaryLoading ? 'Generating...' : 'Beginner Guide'}</span>
             </button>
           </div>
         </div>
 
-        {/* Feature Badges */}
-        <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-white/[0.06] text-[11px] font-mono text-zinc-400">
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.04] border border-white/[0.08] text-emerald-400">
-            <Database size={12} /> FAISS Vector DB (384-D)
-          </span>
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.04] border border-white/[0.08] text-blue-400">
-            <Globe size={12} /> LangChain WebLoader
-          </span>
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.04] border border-white/[0.08] text-purple-400">
-            <FolderTree size={12} /> File Responsibilities
-          </span>
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.04] border border-white/[0.08] text-amber-400">
-            <Route size={12} /> Full Workflow Tracing
-          </span>
-        </div>
-
-        {/* Mode Switcher Tabs */}
-        <div className="flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => setMode('qa')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition-all cursor-pointer ${
-              mode === 'qa'
-                ? 'bg-white/[0.1] text-white border border-white/[0.12] shadow-sm font-semibold'
-                : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
-            }`}
-          >
-            <MessageSquare size={13} />
-            <span>Ask Mentor Anything</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMode('summary')
-              if (!summary) handleGenerateSummary()
-            }}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition-all cursor-pointer ${
-              mode === 'summary'
-                ? 'bg-white/[0.1] text-white border border-white/[0.12] shadow-sm font-semibold'
-                : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
-            }`}
-          >
-            <BookOpen size={13} />
-            <span>Beginner Repository Guide</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Website & Documentation URL Loader */}
-      <div className="p-5 rounded-[8px] border border-white/[0.08] bg-[#141416] space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-semibold text-white">
-            <Globe size={15} className="text-emerald-400" />
-            <span>Ingest Website &amp; Documentation via URL (LangChain WebLoader)</span>
+        {/* Compact External Docs URL Loader */}
+        <form onSubmit={handleLoadUrl} className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-white/[0.06]">
+          <div className="relative flex-1">
+            <Globe size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <input
+              type="url"
+              value={webUrl}
+              onChange={(e) => setWebUrl(e.target.value)}
+              placeholder="Optional: paste external docs URL to include in context..."
+              className="w-full rounded-md border border-white/[0.08] bg-[#0b0c10] py-1.5 pl-8 pr-3 text-xs text-zinc-200 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none"
+            />
           </div>
-          <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider bg-white/[0.05] border border-white/[0.08] px-2 py-0.5 rounded">
-            Live Web Crawl
-          </span>
-        </div>
-        <p className="text-xs text-zinc-400">
-          Load project documentation, wikis, or live websites into the FAISS vector database to enrich explanations beyond source code alone.
-        </p>
-        <form onSubmit={handleLoadUrl} className="flex gap-2">
-          <input
-            type="url"
-            value={webUrl}
-            onChange={(e) => setWebUrl(e.target.value)}
-            placeholder="Paste website URL (e.g. https://expressjs.com or https://docs.github.com)..."
-            className="flex-1 rounded-[6px] border border-white/10 bg-[#0d0f14] py-2 px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none focus:ring-1 focus:ring-emerald-500/20 font-mono"
-          />
           <button
             type="submit"
             disabled={loadingWebUrl || !webUrl.trim()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[6px] bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black text-xs font-semibold transition-all cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 disabled:opacity-40 text-zinc-200 text-xs font-medium transition-colors cursor-pointer shrink-0"
           >
-            {loadingWebUrl ? <RefreshCw size={13} className="animate-spin" /> : <Globe size={13} />}
-            <span>{loadingWebUrl ? 'Ingesting...' : 'Ingest URL'}</span>
+            {loadingWebUrl ? <RefreshCw size={12} className="animate-spin" /> : <Globe size={12} />}
+            <span>{loadingWebUrl ? 'Loading...' : 'Add URL'}</span>
           </button>
         </form>
         {urlStatus && (
-          <div className="p-2.5 rounded-[4px] border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-xs font-mono flex items-center justify-between">
+          <div className="px-3 py-2 rounded border border-white/10 bg-white/[0.03] text-zinc-300 text-xs flex items-center justify-between">
             <span>{urlStatus}</span>
             <button
               type="button"
               onClick={() => setUrlStatus(null)}
+              aria-label="Dismiss status"
               className="text-zinc-400 hover:text-white cursor-pointer ml-2"
             >
-              ✕
+              <X size={13} />
             </button>
           </div>
         )}
         {loadedUrls.length > 0 && (
-          <div className="flex items-center gap-1.5 flex-wrap pt-1 text-xs">
+          <div className="flex items-center gap-1.5 flex-wrap text-xs">
             <span className="text-zinc-500 font-mono text-[11px]">Indexed Web Sources:</span>
             {loadedUrls.map((u, i) => (
               <span
@@ -360,49 +315,8 @@ export function RagAssistant({
                     </button>
                   </div>
 
-                  {/* Quick Simplest Takeaway Callout */}
-                  {item.simplest_explanation && (
-                    <div className="p-3.5 rounded-[6px] border border-emerald-500/20 bg-emerald-500/[0.06] text-xs font-sans text-zinc-200 flex items-start gap-2.5">
-                      <Lightbulb size={16} className="text-emerald-400 shrink-0 mt-0.5" />
-                      <div>
-                        <strong className="text-emerald-300 font-semibold block mb-0.5 font-mono text-[11px] uppercase tracking-wider">
-                          Simplest Takeaway
-                        </strong>
-                        <span>{item.simplest_explanation}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Teacher Formatted Answer Sections */}
+                  {/* Direct Answer */}
                   <TeacherAnswerView rawAnswer={item.answer} />
-
-                  {/* Cited Code Sources */}
-                  {item.sources && item.sources.length > 0 && (
-                    <div className="pt-3 border-t border-white/[0.06] space-y-2">
-                      <div className="text-[11px] font-mono text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <FileCode size={12} className="text-emerald-400" />
-                        <span>Verified Repository Evidence ({item.sources.length} Chunks Retained)</span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {item.sources.map((src, sIdx) => (
-                          <div
-                            key={sIdx}
-                            className="p-2.5 rounded-[4px] border border-white/[0.06] bg-[#0c0e14] text-xs font-mono space-y-1"
-                          >
-                            <div className="flex items-center justify-between text-zinc-300 font-semibold">
-                              <span className="truncate text-emerald-400">{src.file_path}</span>
-                              <span className="text-[10px] text-zinc-500 shrink-0">
-                                lines {src.start_line}-{src.end_line}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-zinc-400 font-sans line-clamp-2">
-                              {src.preview}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               ))}
             </div>

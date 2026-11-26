@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
   GitBranch,
@@ -19,10 +20,12 @@ import {
   FolderGit2,
   Github,
   Compass,
+  Trash2,
 } from 'lucide-react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { Shell } from '../components/layout/Shell'
+import { api } from '../lib/api'
 import { useWorkspaces } from '../hooks/useWorkspaces'
 import { useAppState } from '../state/AppState'
 import type { Workspace } from '../types/api'
@@ -195,6 +198,11 @@ export function HomePage() {
   const { data = [], isLoading } = useWorkspaces()
   const { state } = useAppState()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const deleteMutation = useMutation({
+    mutationFn: (workspaceId: string) => api.delete(`/repository-workspaces/${workspaceId}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['workspaces'] }),
+  })
   const [quickUrl, setQuickUrl] = useState('')
   const [selectedFile, setSelectedFile] = useState<string>('server.ts')
   const [activeTab, setActiveTab] = useState<'syntax' | 'flow' | 'guide'>('syntax')
@@ -209,7 +217,6 @@ export function HomePage() {
   const cardRefs = useRef<(HTMLDivElement | null)[]>([])
   const workbenchRef = useRef<HTMLDivElement>(null)
   const viewportContentRef = useRef<HTMLDivElement>(null)
-  const spacesRef = useRef<HTMLDivElement>(null)
 
   const activeNode = ARC_FILES[selectedFile] || ARC_FILES['server.ts']
 
@@ -317,22 +324,6 @@ export function HomePage() {
         })
       }
 
-      // 5. Spaces section ScrollTrigger
-      if (spacesRef.current) {
-        gsap.from(spacesRef.current.children, {
-          scrollTrigger: {
-            trigger: spacesRef.current,
-            start: 'top 85%',
-            once: true,
-          },
-          y: 24,
-          duration: 0.55,
-          stagger: 0.1,
-          ease: 'power2.out',
-          clearProps: 'all',
-        })
-      }
-
       // Ensure ScrollTrigger accurately measures scroll offsets upon page refresh
       requestAnimationFrame(() => {
         ScrollTrigger.refresh()
@@ -390,7 +381,17 @@ export function HomePage() {
     navigate('/new', { state: { initialUrl: url } })
   }
 
-  const visibleWorkspaces = state.authEmail ? data : []
+  const visibleWorkspaces = (() => {
+    if (!state.authEmail) return []
+    const seenUrls = new Set<string>()
+    return data.filter((ws) => {
+      if (!ws.github_repository_url) return true
+      const normalized = ws.github_repository_url.trim().toLowerCase().replace(/\.git$/i, '').replace(/\/+$/, '')
+      if (seenUrls.has(normalized)) return false
+      seenUrls.add(normalized)
+      return true
+    })
+  })()
 
   return (
     <Shell>
@@ -460,7 +461,7 @@ export function HomePage() {
           {/* Comparison Container */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             {/* Left: The Challenge */}
-            <div className="arc-split-pane gsap-split-card border-white/[0.08] bg-[#141416] space-y-4">
+            <div className="arc-split-pane gsap-split-card rounded-2xl border border-white/[0.08] bg-[#18181b] space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-zinc-500"></span>
@@ -468,21 +469,21 @@ export function HomePage() {
                 </div>
                 <span className="text-[11px] font-mono text-zinc-500">Traditional approach</span>
               </div>
-              <div className="space-y-3 text-xs text-zinc-300 font-sans">
-                <div className="p-3 rounded-[6px] bg-[#0d0e12] border border-white/[0.05] space-y-1">
-                  <strong className="text-zinc-200 block font-heading">Where does execution begin?</strong>
+              <div className="space-y-2.5 text-xs text-zinc-300 font-sans">
+                <div className="p-3.5 rounded-xl bg-[#141416] border border-white/[0.07] space-y-1">
+                  <strong className="text-zinc-100 block font-heading">Where does execution begin?</strong>
                   <p className="text-zinc-400 text-[12px] leading-relaxed">
                     Opening dozens of tabs trying to guess which configuration loads first and where the true starting point is.
                   </p>
                 </div>
-                <div className="p-3 rounded-[6px] bg-[#0d0e12] border border-white/[0.05] space-y-1">
-                  <strong className="text-zinc-200 block font-heading">How does data move across files?</strong>
+                <div className="p-3.5 rounded-xl bg-[#141416] border border-white/[0.07] space-y-1">
+                  <strong className="text-zinc-100 block font-heading">How does data move across files?</strong>
                   <p className="text-zinc-400 text-[12px] leading-relaxed">
                     Following a button click or request down to the database requires searching through nested controllers and unlinked layers.
                   </p>
                 </div>
-                <div className="p-3 rounded-[6px] bg-[#0d0e12] border border-white/[0.05] space-y-1">
-                  <strong className="text-zinc-200 block font-heading">Missing or high-level documentation</strong>
+                <div className="p-3.5 rounded-xl bg-[#141416] border border-white/[0.07] space-y-1">
+                  <strong className="text-zinc-100 block font-heading">Missing or high-level documentation</strong>
                   <p className="text-zinc-400 text-[12px] leading-relaxed">
                     READMEs explain what the software does for users, but rarely explain how internal files interact with each other.
                   </p>
@@ -491,29 +492,29 @@ export function HomePage() {
             </div>
 
             {/* Right: RepoMentor Guided Approach */}
-            <div className="arc-split-pane gsap-split-card border-emerald-500/30 bg-[#141416] space-y-4">
+            <div className="arc-split-pane gsap-split-card rounded-2xl border border-white/[0.12] bg-[#18181b] space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                  <span className="font-heading text-xs font-semibold text-emerald-300">How RepoMentor makes it simple</span>
+                  <span className="w-2 h-2 rounded-full bg-zinc-200"></span>
+                  <span className="font-heading text-xs font-semibold text-white">How RepoMentor makes it simple</span>
                 </div>
-                <span className="text-[11px] font-mono text-emerald-400/80">Guided mentor</span>
+                <span className="text-[11px] font-mono text-zinc-400">Guided mentor</span>
               </div>
-              <div className="space-y-3 text-xs text-zinc-300 font-sans">
-                <div className="p-3 rounded-[6px] bg-[#0d0e12] border border-emerald-500/10 space-y-1">
-                  <strong className="text-emerald-200 block font-heading">Pinpoints the front door</strong>
+              <div className="space-y-2.5 text-xs text-zinc-300 font-sans">
+                <div className="p-3.5 rounded-xl bg-[#141416] border border-white/[0.07] space-y-1">
+                  <strong className="text-white block font-heading">Pinpoints the front door</strong>
                   <p className="text-zinc-400 text-[12px] leading-relaxed">
                     Immediately highlights the main bootstrap file, configuration settings, and server listeners in plain English.
                   </p>
                 </div>
-                <div className="p-3 rounded-[6px] bg-[#0d0e12] border border-emerald-500/10 space-y-1">
-                  <strong className="text-emerald-200 block font-heading">Traces complete user workflows</strong>
+                <div className="p-3.5 rounded-xl bg-[#141416] border border-white/[0.07] space-y-1">
+                  <strong className="text-white block font-heading">Traces complete user workflows</strong>
                   <p className="text-zinc-400 text-[12px] leading-relaxed">
                     Shows step-by-step how user actions travel from the browser through server logic to saved records.
                   </p>
                 </div>
-                <div className="p-3 rounded-[6px] bg-[#0d0e12] border border-emerald-500/10 space-y-1">
-                  <strong className="text-emerald-200 block font-heading">Sequenced beginner reading order</strong>
+                <div className="p-3.5 rounded-xl bg-[#141416] border border-white/[0.07] space-y-1">
+                  <strong className="text-white block font-heading">Sequenced beginner reading order</strong>
                   <p className="text-zinc-400 text-[12px] leading-relaxed">
                     Organizes the codebase into an orderly reading sequence so you learn foundational files before complex modules.
                   </p>
@@ -608,22 +609,22 @@ export function HomePage() {
                   key={item.step}
                   ref={(el) => { cardRefs.current[idx] = el }}
                   onClick={() => selectStage(idx)}
-                  className={`pipeline-card min-w-[300px] sm:min-w-[340px] max-w-[340px] flex-shrink-0 snap-start rounded-[8px] border p-5 space-y-4 transition-all duration-200 cursor-pointer ${
+                  className={`pipeline-card min-w-[300px] sm:min-w-[340px] max-w-[340px] flex-shrink-0 snap-start rounded-2xl border p-5 space-y-4 transition-all duration-200 cursor-pointer bg-[#18181b] ${
                     isActive
-                      ? 'border-emerald-500/40 bg-[#141416] -translate-y-1 shadow-lg'
-                      : 'border-zinc-800 hover:border-zinc-700 bg-[#141416]'
+                      ? 'border-white/[0.18] -translate-y-1 shadow-[0_16px_40px_rgba(0,0,0,0.45)]'
+                      : 'border-white/[0.08] hover:border-white/[0.14]'
                   }`}
                 >
-                  <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+                  <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-[3px] text-zinc-300 bg-zinc-800 border border-zinc-700">
+                      <span className="font-mono text-xs font-medium px-2 py-0.5 rounded bg-[#141416] text-zinc-300 border border-white/[0.08]">
                         Stage {item.step}
                       </span>
-                      <div className="w-6 h-6 rounded-[4px] bg-zinc-800 border border-white/10 flex items-center justify-center text-emerald-400">
+                      <div className="w-6 h-6 rounded-md bg-[#141416] border border-white/[0.08] flex items-center justify-center text-zinc-300">
                         <StageIcon size={13} />
                       </div>
                     </div>
-                    <span className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider">
+                    <span className="text-[11px] font-mono text-zinc-500 uppercase tracking-wider">
                       {item.phase}
                     </span>
                   </div>
@@ -637,8 +638,8 @@ export function HomePage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 text-[11px] font-mono px-2.5 py-1.5 rounded-[4px] bg-[#0d0e12] border border-white/[0.06] text-zinc-300">
-                    <span className="text-emerald-400">➜</span>
+                  <div className="flex items-center gap-2 text-[11px] font-mono px-3 py-2 rounded-xl bg-[#141416] border border-white/[0.07] text-zinc-300">
+                    <span className="text-zinc-400">-&gt;</span>
                     <span>{item.summary}</span>
                   </div>
 
@@ -879,63 +880,6 @@ export function HomePage() {
           </div>
         </section>
 
-        {/* 3 Core Architecture Pillars */}
-        <section ref={spacesRef} className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="rounded-[8px] border border-white/[0.08] bg-[#141416] p-6 space-y-3 hover:border-zinc-700 transition-colors">
-            <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-[6px] bg-zinc-900 border border-white/10 flex items-center justify-center text-emerald-400">
-                <FolderTree size={18} />
-              </div>
-              <span className="text-[11px] font-mono text-zinc-500 font-medium">Architecture</span>
-            </div>
-            <h3 className="font-heading text-base font-semibold text-white">Folder &amp; Module Overview</h3>
-            <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-              Understand how directories are organized, what each major folder is responsible for, and how the frontend and backend communicate.
-            </p>
-            <div className="pt-2">
-              <span className="inline-block text-[11px] font-mono text-zinc-500">
-                Organized by true responsibility
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-[8px] border border-white/[0.08] bg-[#141416] p-6 space-y-3 hover:border-zinc-700 transition-colors">
-            <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-[6px] bg-zinc-900 border border-white/10 flex items-center justify-center text-emerald-400">
-                <Route size={18} />
-              </div>
-              <span className="text-[11px] font-mono text-zinc-500 font-medium">Workflows</span>
-            </div>
-            <h3 className="font-heading text-base font-semibold text-white">Step-by-Step Execution Traces</h3>
-            <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-              Follow real actions—such as user login, form submissions, or API queries—from the button click down through controller logic to the database.
-            </p>
-            <div className="pt-2">
-              <span className="inline-block text-[11px] font-mono text-zinc-500">
-                Complete button-to-database journeys
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-[8px] border border-white/[0.08] bg-[#141416] p-6 space-y-3 hover:border-zinc-700 transition-colors">
-            <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-[6px] bg-zinc-900 border border-white/10 flex items-center justify-center text-emerald-400">
-                <BookOpen size={18} />
-              </div>
-              <span className="text-[11px] font-mono text-zinc-500 font-medium">Roadmap</span>
-            </div>
-            <h3 className="font-heading text-base font-semibold text-white">Curated Reading Sequence</h3>
-            <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-              Never wonder what to read first. RepoMentor ranks the most important files in numbered order so you understand foundations before diving into details.
-            </p>
-            <div className="pt-2">
-              <span className="inline-block text-[11px] font-mono text-zinc-500">
-                Sequenced learning order
-              </span>
-            </div>
-          </div>
-        </section>
-
         {/* Active Analysis Workspaces */}
         <section className="pt-6 border-t border-white/[0.08]">
           <div className="flex items-center justify-between mb-5">
@@ -943,13 +887,13 @@ export function HomePage() {
               <h2 className="font-heading text-xl font-semibold text-white">Active Analysis Workspaces</h2>
               <p className="text-xs text-zinc-400 mt-0.5">Repositories you have inspected and saved to your account.</p>
             </div>
-            <Link to="/new" className="arc-btn-secondary text-xs py-1.5 px-3 rounded-[4px]">
+            <Link to="/new" className="arc-btn-secondary text-xs py-1.5 px-3 rounded-full">
               + New Workspace
             </Link>
           </div>
 
           {isLoading ? (
-            <div className="p-8 text-center text-xs font-mono text-zinc-500 rounded-[8px] border border-white/[0.06] bg-[#141416]">
+            <div className="p-8 text-center text-xs font-mono text-zinc-500 rounded-2xl border border-white/[0.08] bg-[#18181b]">
               Loading workspace index...
             </div>
           ) : visibleWorkspaces.length > 0 ? (
@@ -962,18 +906,18 @@ export function HomePage() {
                 return (
                   <div
                     key={item.id}
-                    className="group rounded-[8px] border border-white/[0.08] bg-[#141416] p-5 hover:border-zinc-700 transition-all flex flex-col justify-between"
+                    className="group rounded-2xl border border-white/[0.08] bg-[#18181b] p-5 hover:border-white/[0.16] transition-all flex flex-col justify-between"
                   >
                     <div>
                       {/* Card Header: Repo Name + Status Badge */}
                       <div className="flex items-start justify-between gap-3 mb-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <FolderGit2 size={16} className="text-zinc-400 group-hover:text-emerald-400 transition-colors shrink-0" />
-                          <h3 className="text-sm font-semibold text-white truncate group-hover:text-emerald-400 transition-colors">
+                          <FolderGit2 size={16} className="text-zinc-400 group-hover:text-zinc-100 transition-colors shrink-0" />
+                          <h3 className="text-sm font-semibold text-white truncate">
                             {item.repository_name}
                           </h3>
                         </div>
-                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] text-[10px] font-mono font-medium shrink-0 ${status.badgeClass}`}>
+                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-medium shrink-0 ${status.badgeClass}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${status.dotClass}`} />
                           <span>{status.label}</span>
                         </span>
@@ -986,7 +930,7 @@ export function HomePage() {
                       </div>
 
                       {/* Repository Metadata Row */}
-                      <div className="grid grid-cols-3 gap-2 py-3 border-y border-white/[0.06] text-xs">
+                      <div className="grid grid-cols-3 gap-2 py-3 px-3 rounded-xl bg-[#141416] border border-white/[0.07] text-xs">
                         <div>
                           <span className="text-[10px] font-mono uppercase text-zinc-500 block mb-0.5">Files</span>
                           <span className="text-zinc-300 font-medium font-mono">{item.source_file_count || 0}</span>
@@ -1004,10 +948,19 @@ export function HomePage() {
 
                     {/* Card Action Footer */}
                     <div className="pt-4 flex items-center justify-between text-xs">
-                      <span className="text-zinc-500 font-mono text-[11px]">Workspace ready</span>
+                      <button
+                        type="button"
+                        onClick={() => deleteMutation.mutate(item.id)}
+                        disabled={deleteMutation.isPending}
+                        title="Remove workspace"
+                        className="inline-flex items-center gap-1.5 text-[11px] font-mono text-zinc-500 hover:text-red-400 transition-colors cursor-pointer disabled:opacity-40"
+                      >
+                        <Trash2 size={12} />
+                        <span>Remove</span>
+                      </button>
                       <Link
                         to={`/workspace/${item.id}`}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors group-hover:translate-x-0.5"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-200 hover:text-white transition-colors group-hover:translate-x-0.5"
                       >
                         <span>Open Workspace</span>
                         <ArrowRight size={13} />
@@ -1018,7 +971,7 @@ export function HomePage() {
               })}
             </div>
           ) : (
-            <div className="p-8 rounded-[8px] border border-white/[0.06] bg-[#141416] text-center space-y-3">
+            <div className="p-8 rounded-2xl border border-white/[0.08] bg-[#18181b] text-center space-y-3">
               <Code2 size={24} className="mx-auto text-zinc-600" />
               <div className="text-sm font-semibold text-zinc-200">
                 {state.authEmail ? 'No workspaces yet' : 'Sign in to access your workspaces'}
@@ -1030,15 +983,15 @@ export function HomePage() {
               </p>
               <div className="pt-2 flex justify-center gap-3">
                 {state.authEmail ? (
-                  <Link to="/new" className="arc-btn-primary text-xs py-2 px-4 rounded-[4px]">
+                  <Link to="/new" className="inline-flex items-center px-4 py-2 rounded-full bg-[#27272a] hover:bg-[#3f3f46] border border-white/[0.08] text-xs font-medium text-zinc-100 transition-colors">
                     Analyze a Repository
                   </Link>
                 ) : (
                   <>
-                    <Link to="/login" className="arc-btn-secondary text-xs py-2 px-4 rounded-[4px]">
+                    <Link to="/login" className="arc-btn-secondary text-xs py-2 px-4 rounded-full">
                       Sign In
                     </Link>
-                    <Link to="/new" className="arc-btn-primary text-xs py-2 px-4 rounded-[4px]">
+                    <Link to="/new" className="inline-flex items-center px-4 py-2 rounded-full bg-[#27272a] hover:bg-[#3f3f46] border border-white/[0.08] text-xs font-medium text-zinc-100 transition-colors">
                       Analyze a Repository
                     </Link>
                   </>

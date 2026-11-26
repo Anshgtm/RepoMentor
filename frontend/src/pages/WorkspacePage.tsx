@@ -1,427 +1,470 @@
-import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  CheckCircle2,
-  FileText,
-  Gauge,
-  GitBranch,
-  ShieldCheck,
   RefreshCw,
   Cpu,
-  Layers,
-  ArrowLeft,
   Github,
   ExternalLink,
-  BookOpen,
   Route,
   FolderTree,
-  Sparkles,
-  Sliders,
-  Bot,
-  Brain,
-  MessageSquareQuote,
-  Database,
+  LayoutGrid,
+  MessageSquare,
+  Search,
+  Home,
+  Plus,
+  GitBranch,
+  Star,
 } from 'lucide-react'
-import { api } from '../lib/api'
-import { useGithubSummary, useGuide, useWorkspace } from '../hooks/useWorkspaces'
+import { useGithubSummary, useWorkspace, useWorkspaces } from '../hooks/useWorkspaces'
+import { useAppState } from '../state/AppState'
 import { Shell } from '../components/layout/Shell'
-import { Architecture } from '../components/workspace/Architecture'
-import { GuideView } from '../components/workspace/GuideView'
-import { SourceEditor } from '../components/workspace/SourceEditor'
 import { GithubSummary } from '../components/workspace/GithubSummary'
 import { GithubExplorer } from '../components/workspace/GithubExplorer'
 import { ImportantPaths } from '../components/workspace/ImportantPaths'
 import { RagAssistant } from '../components/workspace/RagAssistant'
-import type { SourceFile } from '../types/api'
+
+type TabId = 'overview' | 'explorer' | 'routes' | 'rag'
 
 export function WorkspacePage() {
   const { id = '' } = useParams()
-  const client = useQueryClient()
-  const [activeTab, setActiveTab] = useState<'overview' | 'explorer' | 'routes' | 'guide' | 'rag'>('overview')
+  const navigate = useNavigate()
+  const { state } = useAppState()
+  const [activeTab, setActiveTab] = useState<TabId>('overview')
+  const [sidebarSearch, setSidebarSearch] = useState('')
 
-  const [files, setFiles] = useState<SourceFile[]>([
-    {
-      file_path: 'README.md',
-      file_content: '# Project\n\nDescribe your repository architecture and dependencies here.',
-    },
-  ])
   const { data: workspace } = useWorkspace(id)
-  const guide = useGuide(id, workspace?.state === 'guide_generated')
+  const { data: allWorkspaces = [] } = useWorkspaces()
   const githubSummary = useGithubSummary(id, Boolean(workspace?.github_repository_url))
 
-  const save = useMutation({
-    mutationFn: () => api.put(`/repository-workspaces/${id}/source-snapshot`, { files }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['workspace', id] }),
-  })
-
-  const generate = useMutation({
-    mutationFn: () => api.post(`/repository-workspaces/${id}/guide`),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ['workspace', id] })
-      client.invalidateQueries({ queryKey: ['guide', id] })
-      setActiveTab('guide')
-    },
-  })
-
-  const hasGuide = workspace?.state === 'guide_generated' && Boolean(guide.data)
+  const sidebarWorkspaces = useMemo(() => {
+    const seen = new Set<string>()
+    const deduped = allWorkspaces.filter((ws) => {
+      if (!ws.github_repository_url) return true
+      const norm = ws.github_repository_url.trim().toLowerCase().replace(/\.git$/i, '').replace(/\/+$/, '')
+      if (seen.has(norm)) return false
+      seen.add(norm)
+      return true
+    })
+    const q = sidebarSearch.trim().toLowerCase()
+    if (!q) return deduped
+    return deduped.filter((ws) => ws.repository_name.toLowerCase().includes(q))
+  }, [allWorkspaces, sidebarSearch])
 
   if (!workspace) {
     return (
       <Shell>
         <div className="mx-auto max-w-7xl px-6 py-24 text-center space-y-3">
-          <div className="inline-flex items-center gap-2 font-mono text-xs text-emerald-400">
+          <div className="inline-flex items-center gap-2 font-mono text-xs text-zinc-300">
             <RefreshCw size={15} className="animate-spin" />
-            <span>Loading workspace architecture...</span>
+            <span>Loading workspace...</span>
           </div>
-          <p className="text-xs text-zinc-500 font-sans">
-            Retrieving cached models, repository trees, and metadata
-          </p>
         </div>
       </Shell>
     )
   }
 
-  const routeCount = githubSummary.data?.analysis?.routes_and_endpoints.length || 0
-  const fileCount = githubSummary.data?.analysis?.files_analyzed.length || workspace.source_file_count
+  const summaryData = githubSummary.data
+  const analysis = summaryData?.analysis
+  const routeCount = analysis?.routes_and_endpoints.length || 0
+  const fileCount = analysis?.files_analyzed.length || workspace.source_file_count || 0
+  const modelCount = analysis?.data_models.length || 0
+  const entryCount = analysis?.entry_points.length || 0
+  const manifestCount = analysis?.dependency_manifests.length || 0
+
+  const milestones = [
+    { label: 'Entry Points', detail: entryCount ? `${entryCount} detected` : 'Scanned', done: entryCount > 0 },
+    { label: 'API Routes', detail: routeCount ? `${routeCount} endpoints` : 'None', done: routeCount > 0 },
+    { label: 'Data Models', detail: modelCount ? `${modelCount} schemas` : 'None', done: modelCount > 0 },
+    { label: 'Manifests', detail: manifestCount ? `${manifestCount} files` : 'Checked', done: manifestCount > 0 },
+  ]
+
+  const completedStages = milestones.filter((m) => m.done).length
+  const coveragePct = Math.round((completedStages / milestones.length) * 100)
 
   return (
     <Shell>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
-        {/* Breadcrumb Bar */}
-        <div>
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-400 hover:text-white transition-colors"
-          >
-            <ArrowLeft size={13} />
-            <span>All Workspaces</span>
-          </Link>
-        </div>
-
-        {/* Workspace Hero Header */}
-        <div className="rounded-xl border border-white/[0.08] bg-[#141416] p-6 shadow-sm space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-400 font-semibold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-[3px] flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                  <span>{workspace.state.replaceAll('_', ' ')}</span>
-                </span>
-                <span className="text-zinc-600 font-mono text-xs">/</span>
-                <span className="font-mono text-xs text-zinc-400 font-medium">
-                  ID: {id.slice(0, 8)}
-                </span>
+      <div className="mx-auto max-w-[1440px] px-3 py-5 sm:px-6">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#111214] overflow-hidden flex flex-col lg:flex-row min-h-[calc(100vh-8.5rem)] shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+          {/* LEFT SIDEBAR */}
+          <aside className="w-full lg:w-60 shrink-0 border-b lg:border-b-0 lg:border-r border-white/[0.07] bg-[#0e0f11] flex flex-col justify-between">
+            <div className="p-3.5 space-y-5">
+              {/* Workspace Brand */}
+              <div className="flex items-center justify-between px-1.5">
+                <Link to="/" className="flex items-center gap-2 text-xs font-semibold text-white hover:text-zinc-300 transition-colors">
+                  <span className="w-5 h-5 rounded bg-white text-black flex items-center justify-center text-[10px] font-bold">
+                    R
+                  </span>
+                  <span>RepoMentor</span>
+                </Link>
+                <span className="text-[10px] font-mono text-zinc-500">Board</span>
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white flex items-center gap-3">
-                <span>{workspace.repository_name}</span>
-              </h1>
+              {/* Search */}
+              <div className="relative">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  value={sidebarSearch}
+                  onChange={(e) => setSidebarSearch(e.target.value)}
+                  placeholder="Search workspaces"
+                  className="w-full rounded-lg border border-white/[0.07] bg-[#15161a] py-1.5 pl-8 pr-2.5 text-xs text-zinc-200 placeholder:text-zinc-500 focus:border-white/20 focus:outline-none"
+                />
+              </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-zinc-400 pt-1">
-                {workspace.github_repository_url ? (
+              {/* Primary Navigation */}
+              <nav className="space-y-0.5 text-xs">
+                <Link
+                  to="/"
+                  className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] transition-colors"
+                >
+                  <Home size={14} />
+                  <span>All Workspaces</span>
+                </Link>
+                <SidebarNavButton
+                  active={activeTab === 'overview'}
+                  onClick={() => setActiveTab('overview')}
+                  icon={<LayoutGrid size={14} />}
+                  label="Overview"
+                />
+                {workspace.github_repository_url && (
+                  <SidebarNavButton
+                    active={activeTab === 'explorer'}
+                    onClick={() => setActiveTab('explorer')}
+                    icon={<FolderTree size={14} />}
+                    label="Code Explorer"
+                    count={fileCount || undefined}
+                  />
+                )}
+                <SidebarNavButton
+                  active={activeTab === 'routes'}
+                  onClick={() => setActiveTab('routes')}
+                  icon={<Route size={14} />}
+                  label="API & Routes"
+                  count={routeCount || undefined}
+                />
+                <SidebarNavButton
+                  active={activeTab === 'rag'}
+                  onClick={() => setActiveTab('rag')}
+                  icon={<MessageSquare size={14} />}
+                  label="Ask Assistant"
+                />
+              </nav>
+
+              {/* Saved Workspaces List */}
+              <div className="space-y-1.5 pt-2 border-t border-white/[0.06]">
+                <div className="flex items-center justify-between px-2 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                  <span>Projects</span>
+                  <Link to="/new" className="text-zinc-400 hover:text-white" title="New workspace">
+                    <Plus size={12} />
+                  </Link>
+                </div>
+
+                <div className="space-y-1 max-h-56 overflow-y-auto pr-0.5">
+                  {sidebarWorkspaces.map((ws) => {
+                    const isCurrent = ws.id === id
+                    return (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        onClick={() => navigate(`/workspace/${ws.id}`)}
+                        className={`w-full text-left px-2.5 py-2 rounded-lg transition-colors cursor-pointer ${
+                          isCurrent
+                            ? 'bg-white/[0.08] text-white'
+                            : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              isCurrent ? 'bg-emerald-400' : 'bg-zinc-600'
+                            }`}
+                          />
+                          <span className="text-xs font-medium truncate">{ws.repository_name}</span>
+                        </div>
+                        <div className="text-[10px] text-zinc-500 pl-3.5 mt-0.5 truncate">
+                          {ws.language || 'Repository'} · {ws.source_file_count || 0} files
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom User Footer */}
+            <div className="p-3.5 border-t border-white/[0.06] flex items-center gap-2.5">
+              {state.githubUser?.avatar_url ? (
+                <img
+                  src={state.githubUser.avatar_url}
+                  alt={state.githubUser.username}
+                  className="w-7 h-7 rounded-full object-cover border border-white/10"
+                />
+              ) : (
+                <div className="w-7 h-7 rounded-full bg-white/[0.08] flex items-center justify-center text-xs font-medium text-zinc-300">
+                  {(state.githubUser?.username || state.authEmail || 'G')[0].toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-zinc-200 truncate">
+                  {state.githubUser ? `@${state.githubUser.username}` : state.authEmail || 'Guest session'}
+                </div>
+                <div className="text-[10px] text-zinc-500 truncate">
+                  {summaryData?.configured ? 'Authenticated' : 'Public mode'}
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* CENTER MAIN BOARD */}
+          <main className="flex-1 min-w-0 flex flex-col">
+            {/* Top Header Bar */}
+            <header className="px-5 py-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs min-w-0">
+                <Link to="/" className="text-zinc-500 hover:text-zinc-300 transition-colors">
+                  Projects
+                </Link>
+                <span className="text-zinc-600">/</span>
+                <span className="text-white font-semibold truncate">{workspace.repository_name}</span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {workspace.github_repository_url && (
                   <a
                     href={workspace.github_repository_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-zinc-300 hover:text-white transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-zinc-200 transition-colors"
                   >
                     <Github size={13} />
-                    <span className="truncate max-w-xs">{workspace.github_repository_url}</span>
+                    <span className="hidden sm:inline">GitHub</span>
                     <ExternalLink size={11} className="text-zinc-500" />
                   </a>
-                ) : (
-                  <span>Local source snapshot</span>
                 )}
-                <span className="text-zinc-600">·</span>
-                <span>Active workspace session</span>
+
+                <Link
+                  to="/new"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#27272a] hover:bg-[#3f3f46] border border-white/[0.08] text-xs font-medium text-zinc-100 transition-colors"
+                >
+                  <Plus size={13} />
+                  <span>New</span>
+                </Link>
               </div>
-            </div>
+            </header>
 
-            {/* Actions */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              {workspace.state === 'source_ready' && (
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-[4px] bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs shadow-sm transition-all cursor-pointer"
-                  onClick={() => generate.mutate()}
-                  disabled={generate.isPending}
-                >
-                  <Cpu size={14} className={generate.isPending ? 'animate-spin' : ''} />
-                  <span>{generate.isPending ? 'Analyzing AST...' : 'Generate Contributor Guide'}</span>
-                </button>
-              )}
-
-              {hasGuide && (
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[4px] bg-[#1a1d28] hover:bg-[#232736] border border-white/10 hover:border-white/20 text-white text-xs font-medium transition-all shadow-sm cursor-pointer"
-                  onClick={() => generate.mutate()}
-                  disabled={generate.isPending}
-                >
-                  <RefreshCw size={13} className={generate.isPending ? 'animate-spin text-emerald-400' : ''} />
-                  <span>Regenerate Guide</span>
-                </button>
-              )}
-
+            {/* Sub-Tab Strip */}
+            <div className="px-5 pt-2.5 border-b border-white/[0.07] flex items-center gap-1 overflow-x-auto">
+              <TabPill active={activeTab === 'overview'} onClick={() => setActiveTab('overview')} label="Overview" />
               {workspace.github_repository_url && (
-                <a
-                  href={workspace.github_repository_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white text-xs font-medium transition-all"
-                >
-                  <Github size={13} />
-                  <span className="hidden sm:inline">GitHub</span>
-                  <ExternalLink size={11} className="text-zinc-400" />
-                </a>
+                <TabPill
+                  active={activeTab === 'explorer'}
+                  onClick={() => setActiveTab('explorer')}
+                  label="Code Explorer"
+                  count={fileCount || undefined}
+                />
               )}
+              <TabPill
+                active={activeTab === 'routes'}
+                onClick={() => setActiveTab('routes')}
+                label="API & Routes"
+                count={routeCount || undefined}
+              />
+              <TabPill active={activeTab === 'rag'} onClick={() => setActiveTab('rag')} label="Ask Assistant" />
             </div>
-          </div>
 
-          {/* Real Repository Metrics Grid (No fake statistics) */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-4 border-t border-white/[0.08]">
-            <MetricCard
-              icon={<FileText size={15} className="text-emerald-400" />}
-              label="Source Files"
-              value={fileCount.toString().padStart(2, '0')}
-              detail="Clean filtered index"
-              onClick={() => setActiveTab('explorer')}
-            />
-            <MetricCard
-              icon={<Cpu size={15} className="text-blue-400" />}
-              label="Primary Language"
-              value={githubSummary.data?.language || workspace.language || 'Multi-stack'}
-              detail="Detected from code"
-            />
-            <MetricCard
-              icon={<Route size={15} className="text-purple-400" />}
-              label="API Endpoints"
-              value={routeCount.toString().padStart(2, '0')}
-              detail="Routes detected"
-              onClick={() => setActiveTab('routes')}
-            />
-            <MetricCard
-              icon={<Database size={15} className="text-amber-400" />}
-              label="Data Models"
-              value={(githubSummary.data?.analysis?.data_models.length || 0).toString().padStart(2, '0')}
-              detail="Schemas & entities"
-            />
-            <MetricCard
-              icon={<CheckCircle2 size={15} className="text-emerald-400" />}
-              label="Guide Status"
-              value={hasGuide ? 'Ready' : 'Pending'}
-              detail={hasGuide ? 'Guide compiled' : 'Awaiting snapshot'}
-              onClick={() => setActiveTab('guide')}
-            />
-          </div>
-        </div>
-
-        {/* Navigation Tabs Bar */}
-        <div className="flex items-center gap-1.5 p-1 bg-[#0b0c12] border border-white/10 rounded-lg overflow-x-auto">
-          <TabButton
-            active={activeTab === 'overview'}
-            onClick={() => setActiveTab('overview')}
-            icon={<Sparkles size={14} />}
-            label="Overview & Architecture"
-          />
-          {workspace.github_repository_url && (
-            <TabButton
-              active={activeTab === 'explorer'}
-              onClick={() => setActiveTab('explorer')}
-              icon={<FolderTree size={14} />}
-              label="Code Explorer"
-            />
-          )}
-          <TabButton
-            active={activeTab === 'routes'}
-            onClick={() => setActiveTab('routes')}
-            icon={<Route size={14} />}
-            label="API & Execution Paths"
-            badge={routeCount ? routeCount.toString() : undefined}
-          />
-          <TabButton
-            active={activeTab === 'guide'}
-            onClick={() => setActiveTab('guide')}
-            icon={<BookOpen size={14} />}
-            label={hasGuide ? 'Contributor Guide' : 'Source Snapshot & Guide'}
-          />
-          <TabButton
-            active={activeTab === 'rag'}
-            onClick={() => setActiveTab('rag')}
-            icon={<Bot size={14} className="text-emerald-400" />}
-            label="Ask RepoMentor AI (RAG)"
-            badge="Free AI"
-          />
-        </div>
-
-        {/* Error Alert */}
-        {generate.isError && (
-          <div
-            className="p-4 border border-red-500/30 bg-red-500/10 text-red-300 text-xs font-mono rounded-md"
-            role="alert"
-          >
-            Unable to synthesize the architecture guide. Verify that files contain valid source text and retry.
-          </div>
-        )}
-
-        {/* Tab 1: Overview & Insights */}
-        {activeTab === 'overview' && (
-          <div className="space-y-6">
-            {/* Quick AI Spotlight Banner */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-lg bg-gradient-to-r from-emerald-950/40 via-[#141416] to-[#141416] border border-emerald-500/20 shadow-sm">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-                  <Brain size={20} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-white">Ask RepoMentor AI (RAG)</span>
-                    <span className="text-[10px] uppercase font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Free &amp; Unlimited</span>
+            {/* Main Scrollable Content */}
+            <div className="p-5 sm:p-6 space-y-6 flex-1">
+              {activeTab === 'overview' && (
+                <div className="space-y-6">
+                  {/* Description & Status Row */}
+                  <div className="space-y-3">
+                    <p className="text-sm text-zinc-300 leading-relaxed max-w-3xl">
+                      {summaryData?.description ||
+                        summaryData?.structured_overview?.what_it_does.content ||
+                        'Analyzing repository structure, entry points, and architecture.'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-medium">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        {summaryData?.available ? 'Analyzed' : workspace.state.replaceAll('_', ' ')}
+                      </span>
+                      {summaryData?.language && (
+                        <span className="inline-flex items-center gap-1.5 text-zinc-300">
+                          <Cpu size={13} className="text-zinc-500" />
+                          {summaryData.language}
+                        </span>
+                      )}
+                      {summaryData?.default_branch && (
+                        <span className="inline-flex items-center gap-1.5 text-zinc-400 font-mono">
+                          <GitBranch size={13} className="text-zinc-500" />
+                          {summaryData.default_branch}
+                        </span>
+                      )}
+                      {summaryData?.stars !== undefined && (
+                        <span className="inline-flex items-center gap-1 text-zinc-400 font-mono">
+                          <Star size={12} className="text-zinc-500" />
+                          {summaryData.stars.toLocaleString()}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-xs text-zinc-400 mt-0.5">
-                    Ask questions, get the simplest conceptual breakdown, and cite exact source lines instantly.
-                  </p>
+
+                  {/* 4-Column Metric Row (Matching Project Board Screenshot) */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl border border-white/[0.08] bg-[#141518] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07]">
+                    <div className="p-4 space-y-2">
+                      <div className="text-[11px] text-zinc-400">Coverage</div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-xl font-semibold text-white">{coveragePct}%</span>
+                        <div className="flex-1 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                          <div className="h-full bg-zinc-200 rounded-full" style={{ width: `${coveragePct}%` }} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      onClick={() => workspace.github_repository_url && setActiveTab('explorer')}
+                      className={`p-4 space-y-1 ${workspace.github_repository_url ? 'cursor-pointer hover:bg-white/[0.02]' : ''}`}
+                    >
+                      <div className="text-[11px] text-zinc-400">Files analyzed</div>
+                      <div className="text-xl font-semibold text-white">{fileCount}</div>
+                      <div className="text-[11px] text-zinc-500">Clean source index</div>
+                    </div>
+
+                    <div
+                      onClick={() => setActiveTab('routes')}
+                      className="p-4 space-y-1 cursor-pointer hover:bg-white/[0.02]"
+                    >
+                      <div className="text-[11px] text-zinc-400">API endpoints</div>
+                      <div className="text-xl font-semibold text-white">{routeCount}</div>
+                      <div className="text-[11px] text-zinc-500">{modelCount} data models</div>
+                    </div>
+
+                    <div
+                      onClick={() => setActiveTab('rag')}
+                      className="p-4 space-y-1 cursor-pointer hover:bg-white/[0.02]"
+                    >
+                      <div className="text-[11px] text-zinc-400">Entry points</div>
+                      <div className="text-xl font-semibold text-white">{entryCount}</div>
+                      <div className="text-[11px] text-zinc-500">{manifestCount} manifests</div>
+                    </div>
+                  </div>
+
+                  {/* Architecture Milestones Strip */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-zinc-200">
+                        Analysis Stages{' '}
+                        <span className="text-zinc-500 font-normal ml-1">
+                          {completedStages} of {milestones.length} detected
+                        </span>
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {milestones.map((m) => (
+                        <div
+                          key={m.label}
+                          className="rounded-xl border border-white/[0.08] bg-[#141518] p-3 space-y-2"
+                        >
+                          <div className="text-xs font-medium text-zinc-200 truncate">{m.label}</div>
+                          <div className="text-[11px] text-zinc-500">{m.detail}</div>
+                          <div className="h-1 rounded-full bg-white/[0.07] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${m.done ? 'bg-emerald-400 w-full' : 'bg-zinc-600 w-1/4'}`}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Detailed Plain-English Overview */}
+                  <GithubSummary
+                    summary={githubSummary.data}
+                    loading={githubSummary.isLoading}
+                    error={githubSummary.error}
+                  />
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('rag')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[4px] bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs transition-colors shrink-0 cursor-pointer shadow-sm"
-              >
-                <Bot size={14} />
-                <span>Ask AI Now</span>
-              </button>
+              )}
+
+              {activeTab === 'explorer' && workspace.github_repository_url && (
+                <GithubExplorer workspaceId={id} />
+              )}
+
+              {activeTab === 'routes' && (
+                <ImportantPaths
+                  analysis={githubSummary.data?.analysis}
+                  loading={githubSummary.isLoading}
+                  error={githubSummary.error}
+                />
+              )}
+
+              {activeTab === 'rag' && <RagAssistant workspace={workspace} />}
             </div>
-
-            <GithubSummary
-              summary={githubSummary.data}
-              loading={githubSummary.isLoading}
-              error={githubSummary.error}
-            />
-
-            {/* If no github repo, show architecture graph */}
-            {!workspace.github_repository_url && (
-              <Architecture fileCount={files.length} guideReady={hasGuide} />
-            )}
-          </div>
-        )}
-
-        {/* Tab 2: Code Explorer */}
-        {activeTab === 'explorer' && workspace.github_repository_url && (
-          <div>
-            <GithubExplorer workspaceId={id} />
-          </div>
-        )}
-
-        {/* Tab 3: API & Execution Paths */}
-        {activeTab === 'routes' && (
-          <div>
-            <ImportantPaths
-              analysis={githubSummary.data?.analysis}
-              loading={githubSummary.isLoading}
-              error={githubSummary.error}
-            />
-          </div>
-        )}
-
-        {/* Tab 4: Contributor Guide & Setup */}
-        {activeTab === 'guide' && (
-          <div>
-            {hasGuide ? (
-              <GuideView data={guide.data!} />
-            ) : (
-              <div className="grid gap-6 lg:grid-cols-[1.35fr_.8fr]">
-                <SourceEditor
-                  files={files}
-                  onChange={setFiles}
-                  onSave={() => save.mutate()}
-                  saving={save.isPending}
-                />
-                <Architecture
-                  fileCount={workspace.source_file_count || files.length}
-                  guideReady={false}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab 5: Free RAG AI Assistant (Zero Token Cost, Unlimited Q&A) */}
-        {activeTab === 'rag' && (
-          <div>
-            <RagAssistant workspace={workspace} />
-          </div>
-        )}
+          </main>
+        </div>
       </div>
     </Shell>
   )
 }
 
-function MetricCard({
-  icon,
-  label,
-  value,
-  detail,
-  onClick,
-}: {
-  icon: React.ReactNode
-  label: string
-  value: string
-  detail: string
-  onClick?: () => void
-}) {
-  return (
-    <div
-      onClick={onClick}
-      className={`rounded-lg bg-[#12141c] border border-white/[0.06] p-3.5 flex flex-col justify-between transition-all ${
-        onClick ? 'hover:border-white/20 hover:bg-[#161824] cursor-pointer' : ''
-      }`}
-    >
-      <div className="flex items-center justify-between text-zinc-400 mb-2">
-        <span className="font-mono text-[10px] uppercase tracking-wider">{label}</span>
-        <span>{icon}</span>
-      </div>
-      <div>
-        <div className="text-base font-bold text-white font-mono">{value}</div>
-        <div className="text-[11px] text-zinc-400 mt-0.5">{detail}</div>
-      </div>
-    </div>
-  )
-}
-
-function TabButton({
+function SidebarNavButton({
   active,
   onClick,
   icon,
   label,
-  badge,
+  count,
 }: {
   active: boolean
   onClick: () => void
   icon: React.ReactNode
   label: string
-  badge?: string
+  count?: number
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
         active
-          ? 'bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/40 shadow-sm'
-          : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+          ? 'bg-white/[0.08] text-white font-medium'
+          : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]'
       }`}
     >
-      {icon}
+      <span className="flex items-center gap-2.5 truncate">
+        {icon}
+        <span className="truncate">{label}</span>
+      </span>
+      {count !== undefined && (
+        <span className="text-[10px] font-mono text-zinc-500">{count}</span>
+      )}
+    </button>
+  )
+}
+
+function TabPill({
+  active,
+  onClick,
+  label,
+  count,
+}: {
+  active: boolean
+  onClick: () => void
+  label: string
+  count?: number
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors whitespace-nowrap cursor-pointer ${
+        active
+          ? 'border-white text-white'
+          : 'border-transparent text-zinc-400 hover:text-zinc-200'
+      }`}
+    >
       <span>{label}</span>
-      {badge && (
-        <span
-          className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-            active ? 'bg-emerald-500/30 text-emerald-200' : 'bg-white/10 text-zinc-300'
-          }`}
-        >
-          {badge}
+      {count !== undefined && (
+        <span className="px-1.5 py-0.5 rounded bg-white/[0.07] text-[10px] font-mono text-zinc-400">
+          {count}
         </span>
       )}
     </button>

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import type { SourceFile, WorkspaceRecord } from '../types/workspace.js'
-import { summarizeGithubRepository } from './github.service.js'
+import { getAnalyzedRepositoryFiles, summarizeGithubRepository } from './github.service.js'
 import { readGithubFile } from './github-browser.service.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -58,11 +58,11 @@ async function compileRepositoryContext(workspace: WorkspaceRecord) {
 
   let githubSummary: any = null
 
-  // 2. Query GitHub tools if a GitHub URL is present (with 2.5s safety timeout)
+  // 2. Query GitHub summary & full analyzed source files (cached, 0 extra REST calls after initial summary)
   if (workspace.github_repository_url) {
     try {
       const timeoutPromise = new Promise<null>((_, reject) =>
-        setTimeout(() => reject(new Error('GitHub summary timeout')), 2500)
+        setTimeout(() => reject(new Error('GitHub summary timeout')), 15000)
       )
       githubSummary = (await Promise.race([
         summarizeGithubRepository(workspace.github_repository_url),
@@ -72,25 +72,28 @@ async function compileRepositoryContext(workspace: WorkspaceRecord) {
       // Continue with best-effort analysis
     }
 
-    // Try to fetch 2-3 key files from GitHub in parallel with a strict 1.5s timeout
-    const topTargets = ['package.json', 'README.md', 'server.ts', 'main.py']
-    await Promise.allSettled(
-      topTargets.map(async (targetPath) => {
-        if (files.some((f) => f.file_path === targetPath)) return
-        try {
-          const timeoutPromise = new Promise<null>((_, reject) =>
-            setTimeout(() => reject(new Error('timeout')), 1500)
-          )
-          const filePromise = readGithubFile(workspace.github_repository_url!, targetPath)
-          const ghFile = (await Promise.race([filePromise, timeoutPromise])) as any
-          if (ghFile?.content && ghFile.status === 'ready') {
-            files.push({ file_path: targetPath, file_content: ghFile.content })
-          }
-        } catch {
-          // Proceed smoothly
+    try {
+      const analyzedFiles = await getAnalyzedRepositoryFiles(workspace.github_repository_url)
+      for (const af of analyzedFiles) {
+        if (!files.some((f) => f.file_path === af.file_path)) {
+          files.push(af)
         }
-      })
-    )
+      }
+    } catch {
+      // Fall back to fetching a few key files if needed
+      const topTargets = ['package.json', 'README.md', 'server.ts', 'main.py']
+      await Promise.allSettled(
+        topTargets.map(async (targetPath) => {
+          if (files.some((f) => f.file_path === targetPath)) return
+          try {
+            const ghFile = await readGithubFile(workspace.github_repository_url!, targetPath)
+            if (ghFile?.content && ghFile.status === 'ready') {
+              files.push({ file_path: targetPath, file_content: ghFile.content })
+            }
+          } catch {}
+        })
+      )
+    }
   }
 
   // 3. If README excerpt exists in GitHub summary, ensure it is available as a document
@@ -206,6 +209,46 @@ export async function loadWebsiteUrl(url: string): Promise<any> {
 }
 
 /**
+ * Simplify repository overview using Python RAG + Groq GPT-OSS 120B when configured
+ */
+export async function simplifyOverviewWithRag(payload: {
+  repository_name: string
+  description?: string | null
+  language?: string | null
+  readme?: string
+  analysis?: unknown
+  files?: Array<{ file_path: string; file_content: string }>
+}): Promise<{
+  ok: boolean
+  model?: string
+  overview?: {
+    what_it_does?: string
+    problem_it_solves?: string
+    who_it_is_for?: string
+    how_it_works_steps?: string[]
+    key_features?: string[]
+  }
+}> {
+  try {
+    const res = await fetch(`${RAG_SERVICE_URL}/simplify-overview`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(4000),
+    })
+    if (res.ok) return (await res.json()) as any
+  } catch {
+    // Fall back to direct Python execution
+  }
+
+  try {
+    return (await executePythonRagDirectly('simplify_overview', payload)) as any
+  } catch {
+    return { ok: false }
+  }
+}
+
+/**
  * Resolve root repository folder containing 'rag_service'
  */
 function findRepoRoot(): string {
@@ -228,7 +271,10 @@ function findRepoRoot(): string {
 /**
  * Direct Python subprocess execution ensuring 100% reliable intelligence output
  */
-function executePythonRagDirectly(action: 'query' | 'summarize' | 'load_url', payload: unknown): Promise<any> {
+function executePythonRagDirectly(
+  action: 'query' | 'summarize' | 'load_url' | 'simplify_overview',
+  payload: unknown
+): Promise<any> {
   return new Promise((resolve, reject) => {
     const rootDir = findRepoRoot()
     const enginePath = path.join(rootDir, 'rag_service', 'rag_engine.py')

@@ -94,6 +94,14 @@ def query_repository(req: Dict[str, Any]):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/simplify-overview")
+def simplify_overview(req: Dict[str, Any]):
+    try:
+        return rag_instance.simplify_overview(req)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("RAG_PORT", 8001))
     print(f"Starting RepoMentor LangChain FAISS RAG Service on port {port}...")

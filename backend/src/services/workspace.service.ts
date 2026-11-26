@@ -67,11 +67,48 @@ export async function findWorkspace(id: string, mutable = false): Promise<any> {
     : memoryWorkspaces.find(item => item.id === id)
 }
 
+export function normalizeGithubUrl(url?: string | null): string | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url.trim())
+    if (parsed.hostname.toLowerCase() !== 'github.com') return url.trim().toLowerCase()
+    const [owner, repo] = parsed.pathname.split('/').filter(Boolean)
+    if (!owner || !repo) return url.trim().toLowerCase()
+    return `https://github.com/${owner.toLowerCase()}/${repo.replace(/\.git$/i, '').toLowerCase()}`
+  } catch {
+    return url.trim().toLowerCase()
+  }
+}
+
 export async function createWorkspace(data: Pick<WorkspaceRecord, 'repository_name' | 'github_repository_url'>): Promise<any> {
+  const normalizedUrl = normalizeGithubUrl(data.github_repository_url)
+
+  if (normalizedUrl) {
+    if (isDatabaseReady()) {
+      const existing = await Workspace.find({ github_repository_url: { $ne: null } }).sort({ updatedAt: -1 })
+      const match = existing.find((item) => normalizeGithubUrl(item.github_repository_url) === normalizedUrl)
+      if (match) return match
+    } else {
+      const match = memoryWorkspaces.find((item) => normalizeGithubUrl(item.github_repository_url) === normalizedUrl)
+      if (match) return match
+    }
+  }
+
   if (isDatabaseReady()) return Workspace.create(data)
   const workspace: WorkspaceRecord = { id: randomUUID(), ...data, state: 'draft', source_file_count: 0 }
   memoryWorkspaces.unshift(workspace)
   return workspace
+}
+
+export async function deleteWorkspace(id: string): Promise<boolean> {
+  if (isDatabaseReady()) {
+    const deleted = await Workspace.findByIdAndDelete(id)
+    return Boolean(deleted)
+  }
+  const idx = memoryWorkspaces.findIndex((item) => item.id === id)
+  if (idx === -1) return false
+  memoryWorkspaces.splice(idx, 1)
+  return true
 }
 
 export async function saveSource(workspace: any, files: SourceFile[]) {

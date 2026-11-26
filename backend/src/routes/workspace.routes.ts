@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { identitySchema, sourceSchema } from '../validation/schemas.js'
 import { buildGuide } from '../services/guide.service.js'
 import { loadWebsiteUrl, queryRag, summarizeRag } from '../services/rag.service.js'
-import { createWorkspace, findWorkspace, listWorkspaces, saveGuide, saveSource, serializeWorkspace } from '../services/workspace.service.js'
+import { createWorkspace, deleteWorkspace, findWorkspace, listWorkspaces, saveGuide, saveSource, serializeWorkspace } from '../services/workspace.service.js'
 import type { SourceFile } from '../types/workspace.js'
 import { summarizeGithubRepository } from '../services/github.service.js'
 import { listGithubDirectory, readGithubFile } from '../services/github-browser.service.js'
@@ -20,6 +20,12 @@ export function workspaceRoutes(emit: (event: string, payload: unknown) => void)
     const item = await findWorkspace(req.params.id)
     if (!item) return res.status(404).json({ detail: 'Workspace not found.' })
     res.json(serializeWorkspace(item))
+  })
+  router.delete('/:id', async (req, res) => {
+    const removed = await deleteWorkspace(req.params.id)
+    if (!removed) return res.status(404).json({ detail: 'Workspace not found.' })
+    emit('workspace.deleted', { id: req.params.id })
+    res.json({ ok: true, id: req.params.id })
   })
   router.get('/:id/github-summary', async (req, res) => {
     const item = await findWorkspace(req.params.id)
