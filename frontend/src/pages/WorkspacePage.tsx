@@ -21,9 +21,8 @@ import { Shell } from '../components/layout/Shell'
 import { GithubSummary } from '../components/workspace/GithubSummary'
 import { GithubExplorer } from '../components/workspace/GithubExplorer'
 import { ImportantPaths } from '../components/workspace/ImportantPaths'
-import { RagAssistant } from '../components/workspace/RagAssistant'
 
-type TabId = 'overview' | 'explorer' | 'routes' | 'rag'
+type TabId = 'overview' | 'explorer' | 'routes'
 
 export function WorkspacePage() {
   const { id = '' } = useParams()
@@ -143,8 +142,8 @@ export function WorkspacePage() {
                   count={routeCount || undefined}
                 />
                 <SidebarNavButton
-                  active={activeTab === 'rag'}
-                  onClick={() => setActiveTab('rag')}
+                  active={false}
+                  onClick={() => navigate(`/workspace/${id}/assistant`)}
                   icon={<MessageSquare size={14} />}
                   label="Ask Assistant"
                 />
@@ -268,7 +267,7 @@ export function WorkspacePage() {
                 label="API & Routes"
                 count={routeCount || undefined}
               />
-              <TabPill active={activeTab === 'rag'} onClick={() => setActiveTab('rag')} label="Ask Assistant" />
+              <TabPill active={false} onClick={() => navigate(`/workspace/${id}/assistant`)} label="Ask Assistant" />
             </div>
 
             {/* Main Scrollable Content */}
@@ -339,7 +338,7 @@ export function WorkspacePage() {
                     </div>
 
                     <div
-                      onClick={() => setActiveTab('rag')}
+                      onClick={() => navigate(`/workspace/${id}/assistant`)}
                       className="p-4 space-y-1 cursor-pointer hover:bg-white/[0.02]"
                     >
                       <div className="text-[11px] text-zinc-400">Entry points</div>
@@ -396,8 +395,6 @@ export function WorkspacePage() {
                   error={githubSummary.error}
                 />
               )}
-
-              {activeTab === 'rag' && <RagAssistant workspace={workspace} />}
             </div>
           </main>
         </div>

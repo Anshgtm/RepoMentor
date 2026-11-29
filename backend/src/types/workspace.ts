@@ -23,5 +23,11 @@ export type WorkspaceRecord = {
   source_file_count?: number
   source_files?: SourceFile[]
   guide?: Guide
+  owner_key?: string
+  owner_aliases?: string[]
+  language?: string | null
+  last_accessed_at?: string
+  access_count?: number
+  createdAt?: string
   updatedAt?: string
 }

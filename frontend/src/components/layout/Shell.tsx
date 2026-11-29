@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import {
-  Moon,
-  Sun,
+  Menu,
+  X,
   ShieldAlert,
   Github,
 } from 'lucide-react'
@@ -19,11 +19,12 @@ if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger)
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, hideFooter = false }: { children: React.ReactNode; hideFooter?: boolean }) {
   const { state, dispatch } = useAppState()
   const navigate = useNavigate()
   const location = useLocation()
   const [logoutOpen, setLogoutOpen] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
 
   // Track window scroll to enhance fixed navbar elevation
@@ -69,6 +70,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('repository-guide-token')
     dispatch({ type: 'clear-auth' })
     queryClient.removeQueries({ queryKey: ['workspaces'] })
+    queryClient.removeQueries({ queryKey: ['account-history'] })
     queryClient.removeQueries({ queryKey: ['workspace'] })
     queryClient.removeQueries({ queryKey: ['guide'] })
     queryClient.removeQueries({ queryKey: ['github-summary'] })
@@ -76,9 +78,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     navigate('/')
   }
 
-  const toggleTheme = () => {
-    dispatch({ type: 'set-theme', theme: state.theme === 'dark' ? 'light' : 'dark' })
-  }
+  useEffect(() => {
+    setMobileMenuOpen(false)
+  }, [location.pathname, location.hash])
 
   // Smooth scroll to problem / Why RepoMentor section if navigated with hash
   useEffect(() => {
@@ -95,6 +97,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const handleWhyClick = (e: React.MouseEvent) => {
     e.preventDefault()
+    setMobileMenuOpen(false)
     if (location.pathname === '/') {
       const el = document.getElementById('why-repomentor')
       if (el) {
@@ -109,9 +112,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-[#08090b] text-[#f8fafc]">
       {/* Fixed Floating Navbar with 30px Border Radius */}
-      <header className="fixed top-0 left-0 right-0 z-50 flex justify-center px-3 sm:px-6 pt-3 sm:pt-4 pointer-events-none transition-all duration-300">
+      <header className="fixed top-0 left-0 right-0 z-50 flex flex-col items-center px-3 sm:px-6 pt-3 sm:pt-4 pointer-events-none transition-all duration-300">
         <div
-          className={`pointer-events-auto mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-2 sm:px-6 transition-all duration-300 border ${
+          className={`pointer-events-auto mx-auto flex w-full max-w-[820px] items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-3.5 transition-all duration-300 border ${
             scrolled
               ? 'border-white/[0.16] bg-[#141416]/95 backdrop-blur-xl shadow-[0_16px_36px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.1)]'
               : 'border-white/[0.1] bg-[#141416]/85 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.4),inset_0_1px_0_0_rgba(255,255,255,0.06)]'
@@ -119,17 +122,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
           style={{ borderRadius: '30px' }}
         >
           {/* Left: Brand Logo */}
-          <div className="flex items-center flex-1 justify-start">
+          <div className="flex items-center justify-start shrink-0">
             <Link to="/" className="inline-flex items-center gap-2 text-white no-underline shrink-0 group">
               <RepoMentorLogo />
             </Link>
           </div>
 
-          {/* Center: Evenly Distributed Navigation Links */}
-          <nav className="flex items-center justify-center flex-auto gap-1 sm:gap-2 md:gap-4 lg:gap-6 px-1 sm:px-2 text-xs font-medium">
+          {/* Center: Desktop Navigation Links */}
+          <nav className="hidden md:flex items-center justify-center gap-1 lg:gap-2 px-1 text-xs font-medium">
             <Link
               to="/"
-              className={`px-3 py-1.5 rounded-full transition-all ${
+              className={`px-3 py-1.5 rounded-full transition-all whitespace-nowrap ${
                 location.pathname === '/'
                   ? 'text-white bg-white/[0.1] font-semibold shadow-sm'
                   : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.05]'
@@ -140,7 +143,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
             <Link
               to="/new"
-              className={`px-3 py-1.5 rounded-full transition-all ${
+              className={`px-3 py-1.5 rounded-full transition-all whitespace-nowrap ${
                 location.pathname === '/new'
                   ? 'text-white bg-white/[0.1] font-semibold shadow-sm'
                   : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.05]'
@@ -149,10 +152,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
               Analyze
             </Link>
 
+            {state.authEmail && (
+              <Link
+                to="/my-workspace"
+                className={`px-3 py-1.5 rounded-full transition-all whitespace-nowrap ${
+                  location.pathname === '/my-workspace'
+                    ? 'text-white bg-white/[0.1] font-semibold shadow-sm'
+                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.05]'
+                }`}
+              >
+                Workspace
+              </Link>
+            )}
+
             <a
               href="/#why-repomentor"
               onClick={handleWhyClick}
-              className={`px-3 py-1.5 rounded-full transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-full transition-all cursor-pointer whitespace-nowrap ${
                 location.pathname === '/' && location.hash === '#why-repomentor'
                   ? 'text-white bg-white/[0.1] font-semibold shadow-sm'
                   : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.05]'
@@ -163,7 +179,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
             <Link
               to="/terms"
-              className={`px-3 py-1.5 rounded-full transition-all ${
+              className={`px-3 py-1.5 rounded-full transition-all whitespace-nowrap ${
                 location.pathname === '/terms' || location.pathname === '/privacy'
                   ? 'text-white bg-white/[0.1] font-semibold shadow-sm'
                   : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.05]'
@@ -173,23 +189,147 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </Link>
           </nav>
 
-          {/* Right: Theme & CTA Button */}
-          <div className="flex items-center flex-1 justify-end gap-2 sm:gap-2.5">
+          {/* Right: Desktop Auth CTA + Mobile Menu Toggle */}
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            <div className="hidden md:flex items-center gap-2.5">
+              {state.authEmail ? (
+                <>
+                  {state.githubUser ? (
+                    <Link
+                      to="/my-workspace"
+                      title="Open Workspace History"
+                      className="flex items-center gap-2 bg-zinc-900/90 hover:bg-zinc-800/90 py-1 pl-1.5 pr-3 rounded-full border border-white/10 transition-colors shrink-0"
+                    >
+                      {state.githubUser.avatar_url ? (
+                        <img
+                          src={state.githubUser.avatar_url}
+                          alt={state.githubUser.username}
+                          className="w-5 h-5 rounded-full ring-1 ring-emerald-500/50 object-cover shrink-0"
+                        />
+                      ) : (
+                        <Github size={14} className="text-emerald-400 shrink-0" />
+                      )}
+                      <span className="text-xs font-mono text-emerald-400 whitespace-nowrap">
+                        @{state.githubUser.username}
+                      </span>
+                    </Link>
+                  ) : (
+                    <Link
+                      to="/my-workspace"
+                      title="Open Workspace History"
+                      className="text-xs font-mono text-zinc-400 hover:text-white bg-zinc-900 px-2.5 py-1 rounded-full border border-white/[0.06] transition-colors"
+                    >
+                      {state.authEmail}
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    className="rm-btn-secondary text-xs py-1 px-3 rounded-full whitespace-nowrap"
+                    onClick={requestLogout}
+                  >
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <Link
+                  className="rm-btn-primary text-xs py-1.5 px-3.5 rounded-full flex items-center gap-1.5 whitespace-nowrap"
+                  to="/login"
+                >
+                  <Github size={13} />
+                  <span>Login</span>
+                </Link>
+              )}
+            </div>
+
+            {/* Small Screen Menu Button */}
             <button
               type="button"
-              onClick={toggleTheme}
-              className="w-8 h-8 rounded-full border border-white/10 bg-zinc-900/90 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
-              title={`Switch to ${state.theme === 'dark' ? 'Light' : 'Dark'} mode`}
-              aria-label="Toggle theme"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              className="md:hidden w-9 h-9 rounded-full border border-white/10 bg-zinc-900/90 hover:bg-zinc-800 flex items-center justify-center text-zinc-200 transition-colors cursor-pointer"
             >
-              {state.theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+              {mobileMenuOpen ? <X size={16} /> : <Menu size={16} />}
             </button>
+          </div>
+        </div>
 
-            {state.authEmail ? (
-              <div className="flex items-center gap-2.5">
-                {state.githubUser ? (
-                  <div className="flex items-center gap-2 bg-zinc-900/90 py-1 pl-1.5 pr-3 rounded-full border border-white/10 shrink-0">
-                    {state.githubUser.avatar_url ? (
+        {/* Small Screen Dropdown Menu Bar */}
+        {mobileMenuOpen && (
+          <div className="pointer-events-auto md:hidden mt-2 w-full max-w-[820px] rounded-2xl border border-white/[0.12] bg-[#141416]/95 backdrop-blur-xl p-3 space-y-2 shadow-[0_18px_40px_rgba(0,0,0,0.75)] rm-step-enter">
+            <nav className="flex flex-col gap-1 text-xs font-medium">
+              <Link
+                to="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`px-3.5 py-2.5 rounded-xl transition-colors ${
+                  location.pathname === '/'
+                    ? 'text-white bg-white/[0.1] font-semibold'
+                    : 'text-zinc-300 hover:text-white hover:bg-white/[0.05]'
+                }`}
+              >
+                Home
+              </Link>
+
+              <Link
+                to="/new"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`px-3.5 py-2.5 rounded-xl transition-colors ${
+                  location.pathname === '/new'
+                    ? 'text-white bg-white/[0.1] font-semibold'
+                    : 'text-zinc-300 hover:text-white hover:bg-white/[0.05]'
+                }`}
+              >
+                Analyze
+              </Link>
+
+              {state.authEmail && (
+                <Link
+                  to="/my-workspace"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`px-3.5 py-2.5 rounded-xl transition-colors ${
+                    location.pathname === '/my-workspace'
+                      ? 'text-white bg-white/[0.1] font-semibold'
+                      : 'text-zinc-300 hover:text-white hover:bg-white/[0.05]'
+                  }`}
+                >
+                  Workspace
+                </Link>
+              )}
+
+              <a
+                href="/#why-repomentor"
+                onClick={handleWhyClick}
+                className={`px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer ${
+                  location.pathname === '/' && location.hash === '#why-repomentor'
+                    ? 'text-white bg-white/[0.1] font-semibold'
+                    : 'text-zinc-300 hover:text-white hover:bg-white/[0.05]'
+                }`}
+              >
+                Why RepoMentor?
+              </a>
+
+              <Link
+                to="/terms"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`px-3.5 py-2.5 rounded-xl transition-colors ${
+                  location.pathname === '/terms' || location.pathname === '/privacy'
+                    ? 'text-white bg-white/[0.1] font-semibold'
+                    : 'text-zinc-300 hover:text-white hover:bg-white/[0.05]'
+                }`}
+              >
+                Site Policy
+              </Link>
+            </nav>
+
+            <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
+              {state.authEmail ? (
+                <>
+                  <Link
+                    to="/my-workspace"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-2 bg-zinc-900/90 py-1.5 px-3 rounded-xl border border-white/10 min-w-0 flex-1"
+                  >
+                    {state.githubUser?.avatar_url ? (
                       <img
                         src={state.githubUser.avatar_url}
                         alt={state.githubUser.username}
@@ -198,43 +338,42 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     ) : (
                       <Github size={14} className="text-emerald-400 shrink-0" />
                     )}
-                    <span className="text-xs font-mono text-emerald-400 whitespace-nowrap">
-                      @{state.githubUser.username}
+                    <span className="text-xs font-mono text-emerald-400 truncate">
+                      {state.githubUser ? `@${state.githubUser.username}` : state.authEmail}
                     </span>
-                  </div>
-                ) : (
-                  <span className="hidden md:inline-block text-xs font-mono text-zinc-400 bg-zinc-900 px-2.5 py-1 rounded-full border border-white/[0.06]">
-                    {state.authEmail}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className="rm-btn-secondary text-xs py-1 px-3 rounded-full"
-                  onClick={requestLogout}
-                >
-                  Sign out
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
+                  </Link>
+                  <button
+                    type="button"
+                    className="rm-btn-secondary text-xs py-1.5 px-3.5 rounded-xl shrink-0"
+                    onClick={() => {
+                      setMobileMenuOpen(false)
+                      requestLogout()
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </>
+              ) : (
                 <Link
-                  className="rm-btn-primary text-xs py-1.5 px-3.5 rounded-full flex items-center gap-1.5"
+                  className="rm-btn-primary text-xs py-2 px-4 rounded-xl w-full flex items-center justify-center gap-1.5"
                   to="/login"
+                  onClick={() => setMobileMenuOpen(false)}
                 >
                   <Github size={13} />
-                  <span>Login</span>
+                  <span>Login with GitHub</span>
                 </Link>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </header>
 
       {/* Main Viewport */}
-      <main className="flex-1 pt-20 sm:pt-24">{children}</main>
+      <main className="flex-1 pt-24 sm:pt-28">{children}</main>
 
       {/* Proper Arc / Linear Inspired Footer */}
-      <footer className="border-t border-white/[0.08] bg-[#07080b] pt-16 pb-12 mt-20">
+      {!hideFooter && (
+        <footer className="border-t border-white/[0.08] bg-[#07080b] pt-16 pb-12 mt-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           {/* Main Multi-Column Layout */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-white/[0.06]">
@@ -368,7 +507,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </div>
-      </footer>
+        </footer>
+      )}
 
       {logoutOpen && (
         <LogoutDialog onCancel={() => setLogoutOpen(false)} onConfirm={logout} />

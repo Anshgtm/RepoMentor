@@ -6,8 +6,9 @@ import { User } from '../models/User.js'
 import { env } from '../config/env.js'
 import { loginSchema, registerSchema } from '../validation/schemas.js'
 import { isDatabaseReady } from '../services/database.js'
+import { readJsonStore, writeJsonStore } from '../services/persistence.service.js'
 
-const memoryUsers: {
+type StoredMemoryUser = {
   id: string
   email: string
   password_hash: string
@@ -15,7 +16,14 @@ const memoryUsers: {
   github_username?: string
   name?: string
   avatar_url?: string
-}[] = []
+}
+
+const USERS_STORE = 'users.json'
+const memoryUsers: StoredMemoryUser[] = readJsonStore<StoredMemoryUser[]>(USERS_STORE, [])
+
+function persistMemoryUsers() {
+  writeJsonStore(USERS_STORE, memoryUsers)
+}
 
 export function authRoutes() {
   const router = Router()
@@ -156,6 +164,7 @@ export function authRoutes() {
             avatar_url,
           }
           memoryUsers.push(user)
+          persistMemoryUsers()
         }
       }
 
@@ -278,10 +287,12 @@ export function authRoutes() {
             avatar_url,
           }
           memoryUsers.push(user)
+          persistMemoryUsers()
         } else {
           user.github_id = github_id
           user.name = name
           user.avatar_url = avatar_url
+          persistMemoryUsers()
         }
       }
 
@@ -384,11 +395,13 @@ export function authRoutes() {
             avatar_url,
           }
           memoryUsers.push(user)
+          persistMemoryUsers()
         } else {
           user.github_id = github_id
           user.github_username = github_username
           user.name = name
           user.avatar_url = avatar_url
+          persistMemoryUsers()
         }
       }
 
@@ -479,8 +492,10 @@ export function authRoutes() {
     const user = isDatabaseReady()
       ? await User.create({ email: parsed.data.email, password_hash: passwordHash })
       : { _id: randomUUID(), email: parsed.data.email, password_hash: passwordHash }
-    if (!isDatabaseReady())
+    if (!isDatabaseReady()) {
       memoryUsers.push({ id: String(user._id), email: user.email, password_hash: user.password_hash })
+      persistMemoryUsers()
+    }
     res.status(201).json({
       token: jwt.sign({ sub: String(user._id), email: user.email }, env.jwtSecret, { expiresIn: '7d' }),
       user: { email: user.email },

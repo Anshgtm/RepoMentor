@@ -5,16 +5,9 @@ import {
   Github,
   ArrowRight,
   CheckCircle2,
-  LockKeyhole,
-  Mail,
-  KeyRound,
   ShieldCheck,
   LoaderCircle,
-  ExternalLink,
   ChevronDown,
-  Sparkles,
-  Search,
-  UserCheck,
   FolderGit2,
   Key,
 } from 'lucide-react'
@@ -46,10 +39,6 @@ export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'signup' }) {
   const [verifiedUser, setVerifiedUser] = useState<VerifiedGitHubUser | null>(null)
   const [isVerifying, setIsVerifying] = useState(false)
   const [verifyError, setVerifyError] = useState<string | null>(null)
-
-  const [showEmailLogin, setShowEmailLogin] = useState(false)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
 
   const urlError = params.get('error')
 
@@ -150,30 +139,10 @@ export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'signup' }) {
     },
   })
 
-  // Email fallback mutation
-  const emailMutation = useMutation({
-    mutationFn: async () => {
-      const res = await api.post<{ token: string; user: { email: string } }>('/auth/login', {
-        email: email.trim(),
-        password,
-      })
-      return res.data
-    },
-    onSuccess: (data) => {
-      localStorage.setItem('repository-guide-token', data.token)
-      dispatch({ type: 'set-auth', email: data.user.email })
-      const destination = location.state?.from || '/my-workspace'
-      navigate(destination)
-    },
-  })
-
   const errorMessage =
     githubMutation.error && 'response' in githubMutation.error
       ? ((githubMutation.error.response as { data?: { detail?: string } })?.data?.detail ||
           'GitHub authentication failed. Please check your GitHub ID.')
-      : emailMutation.error && 'response' in emailMutation.error
-      ? ((emailMutation.error.response as { data?: { detail?: string } })?.data?.detail ||
-          'Invalid email or password.')
       : urlError
       ? 'GitHub authorization encountered an issue. Please try signing in again.'
       : null
@@ -181,7 +150,7 @@ export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'signup' }) {
   return (
     <Shell>
       <div className="min-h-[82vh] flex items-center justify-center px-4 py-12 sm:px-6">
-        <div className="w-full max-w-[460px] rounded-xl border border-white/10 bg-[#0f1118] p-7 sm:p-8 shadow-2xl space-y-6">
+        <div className="w-full max-w-[460px] rounded-xl border border-white/[0.08] bg-[#111214] p-7 sm:p-8 shadow-2xl space-y-6">
           {/* Header */}
           <div className="text-center space-y-2">
             <div className="w-12 h-12 rounded-xl bg-white/[0.06] border border-white/10 mx-auto flex items-center justify-center text-white shadow-inner">
@@ -236,7 +205,7 @@ export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'signup' }) {
                   }}
                   onBlur={() => verifyGithubAccount(githubId)}
                   placeholder="e.g. Anshgtm or torvalds"
-                  className="w-full bg-[#131520] border border-white/10 focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 rounded-lg pl-8 pr-24 py-2.5 text-xs text-white placeholder-zinc-500 font-mono focus:outline-none transition-all"
+                  className="w-full bg-[#141416] border border-white/[0.08] focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 rounded-lg pl-8 pr-24 py-2.5 text-xs text-white placeholder-zinc-500 font-mono focus:outline-none transition-all"
                 />
 
                 <button
@@ -256,7 +225,7 @@ export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'signup' }) {
 
             {/* Live Verified Real GitHub Profile Badge */}
             {verifiedUser && (
-              <div className="rounded-lg border border-emerald-500/30 bg-[#121921] p-3.5 flex items-center gap-3.5 shadow-sm transition-all animate-fadeIn">
+              <div className="rounded-lg border border-emerald-500/30 bg-[#141416] p-3.5 flex items-center gap-3.5 shadow-sm transition-all animate-fadeIn">
                 <img
                   src={verifiedUser.avatar_url}
                   alt={verifiedUser.username}
@@ -301,7 +270,7 @@ export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'signup' }) {
               </button>
 
               {showTokenInput && (
-                <div className="mt-2 space-y-1.5 p-3 rounded-lg bg-[#131520] border border-white/[0.08]">
+                <div className="mt-2 space-y-1.5 p-3 rounded-lg bg-[#141416] border border-white/[0.08]">
                   <label className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 block">
                     GitHub Personal Access Token (ghp_...)
                   </label>
@@ -310,7 +279,7 @@ export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'signup' }) {
                     value={githubToken}
                     onChange={(e) => setGithubToken(e.target.value)}
                     placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                    className="w-full bg-[#0b0c12] border border-white/10 rounded px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500/40"
+                    className="w-full bg-[#0b0c10] border border-white/[0.08] rounded px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500/40"
                   />
                   <span className="text-[10px] text-zinc-500 block leading-relaxed font-sans">
                     Enables authenticated rate limits and private repository scans. Stored encrypted locally.
@@ -343,72 +312,6 @@ export function AuthPage({ mode = 'login' }: { mode?: 'login' | 'signup' }) {
               )}
             </button>
           </form>
-
-          {/* Divider */}
-          <div className="relative flex items-center justify-center">
-            <div className="w-full border-t border-white/[0.08]" />
-            <span className="absolute bg-[#0f1118] px-3 text-[11px] font-mono text-zinc-500 uppercase">
-              Or
-            </span>
-          </div>
-
-          {/* Email Fallback Toggle */}
-          <div>
-            {!showEmailLogin ? (
-              <button
-                type="button"
-                onClick={() => setShowEmailLogin(true)}
-                className="w-full py-2.5 px-4 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs text-zinc-300 font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Mail size={14} className="text-zinc-400" />
-                <span>Continue with Email & Password</span>
-              </button>
-            ) : (
-              <form
-                className="space-y-3.5 pt-1"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  emailMutation.mutate()
-                }}
-              >
-                <div className="space-y-1">
-                  <label className="text-xs font-mono text-zinc-300 block">Email</label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="developer@example.com"
-                    className="w-full bg-[#131520] border border-white/10 rounded-[4px] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500/40 font-sans"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-mono text-zinc-300 block">Password</label>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
-                    className="w-full bg-[#131520] border border-white/10 rounded-[4px] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500/40 font-sans"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={emailMutation.isPending}
-                  className="w-full py-2.5 px-4 rounded-[4px] bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {emailMutation.isPending ? (
-                    <LoaderCircle size={14} className="animate-spin" />
-                  ) : (
-                    <span>Sign In</span>
-                  )}
-                </button>
-              </form>
-            )}
-          </div>
 
           {/* Privacy & Security Note */}
           <div className="pt-2 border-t border-white/[0.06] text-center space-y-2">

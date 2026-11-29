@@ -9,6 +9,11 @@ const workspaceSchema = new Schema({
   source_file_count: { type: Number, default: 0 },
   source_files: [sourceFileSchema],
   guide: Schema.Types.Mixed,
+  owner_key: String,
+  owner_aliases: [String],
+  language: String,
+  last_accessed_at: Date,
+  access_count: { type: Number, default: 1 },
 }, { timestamps: true })
 
 export const Workspace = model('Workspace', workspaceSchema)

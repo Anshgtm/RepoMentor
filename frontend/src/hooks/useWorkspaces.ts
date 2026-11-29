@@ -1,11 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import type { GithubSummary, Workspace } from '../types/api'
+import type { AccountHistoryResponse, GithubSummary, Workspace } from '../types/api'
 
 export function useWorkspaces() {
   return useQuery({
     queryKey: ['workspaces'],
     queryFn: async () => (await api.get<{ workspaces: Workspace[] }>('/repository-workspaces')).data.workspaces,
+  })
+}
+
+export function useAccountHistory(enabled: boolean) {
+  return useQuery({
+    queryKey: ['account-history'],
+    queryFn: async () =>
+      (await api.get<AccountHistoryResponse>('/repository-workspaces/account/history')).data,
+    enabled,
   })
 }
 

@@ -139,3 +139,39 @@ export type RagSummary = {
   loaded_urls?: string[]
   free_guarantee: string
 }
+
+export type ActivityActionType =
+  | 'created'
+  | 'opened'
+  | 'overview'
+  | 'code_explorer'
+  | 'assistant'
+  | 'guide'
+
+export type ActivityEvent = {
+  action: ActivityActionType
+  detail?: string
+  at: string
+}
+
+export type AccountHistoryEntry = {
+  workspace_id: string
+  repository_name: string
+  github_repository_url?: string | null
+  language?: string | null
+  state: string
+  source_file_count: number
+  last_action: ActivityActionType
+  last_detail?: string
+  first_accessed_at: string
+  last_accessed_at: string
+  access_count: number
+  actions: ActivityEvent[]
+}
+
+export type AccountHistoryResponse = {
+  account_key: string
+  notes: string
+  pinned_workspace_ids: string[]
+  history: AccountHistoryEntry[]
+}

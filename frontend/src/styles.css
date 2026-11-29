@@ -60,7 +60,7 @@
   html {
     background: var(--arc-canvas);
     color: var(--text-primary);
-    overflow-x: hidden;
+    overflow-x: clip;
   }
   body {
     margin: 0;
@@ -267,4 +267,156 @@
   border: 1px solid var(--arc-border) !important;
   border-radius: 4px !important;
   background: var(--arc-sidebar) !important;
+}
+
+/* ========================================================
+   REPOMENTOR AI CHAT & TEXT GENERATION ANIMATIONS
+   ======================================================== */
+
+@keyframes rm-msg-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rm-token-in {
+  0% {
+    opacity: 0.15;
+    filter: blur(1.5px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes rm-shimmer-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes rm-cursor-blink {
+  0%, 45% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  50%, 100% {
+    opacity: 0.2;
+    transform: scaleY(0.85);
+  }
+}
+
+@keyframes rm-node-orbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rm-pulse-dot {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes rm-step-slide {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rm-msg-enter {
+  animation: rm-msg-in 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rm-token-reveal {
+  animation: rm-token-in 0.22s ease-out both;
+}
+
+.rm-step-enter {
+  animation: rm-step-slide 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rm-shimmer-text {
+  background: linear-gradient(
+    90deg,
+    rgba(228, 228, 231, 0.55) 0%,
+    rgba(255, 255, 255, 0.96) 45%,
+    rgba(16, 185, 129, 0.85) 55%,
+    rgba(228, 228, 231, 0.55) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rm-shimmer-sweep 2.2s linear infinite;
+}
+
+.rm-skeleton-bar {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  background-size: 200% 100%;
+  animation: rm-shimmer-sweep 1.8s ease-in-out infinite;
+}
+
+.rm-stream-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+  animation: rm-cursor-blink 0.85s ease-in-out infinite;
+}
+
+.rm-node-orbit {
+  animation: rm-node-orbit 2.4s linear infinite;
+}
+
+.rm-pulse-dot {
+  animation: rm-pulse-dot 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-msg-enter,
+  .rm-token-reveal,
+  .rm-step-enter,
+  .rm-shimmer-text,
+  .rm-skeleton-bar,
+  .rm-stream-cursor,
+  .rm-node-orbit,
+  .rm-pulse-dot {
+    animation: none !important;
+  }
+  .rm-shimmer-text {
+    background: none;
+    color: #e4e4e7;
+  }
 }
