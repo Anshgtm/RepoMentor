@@ -1,13 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import type { SourceFile, WorkspaceRecord } from '../types/workspace.js'
 import { getAnalyzedRepositoryFiles, summarizeGithubRepository } from './github.service.js'
 import { readGithubFile } from './github-browser.service.js'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
 
 const RAG_SERVICE_URL = process.env.RAG_SERVICE_URL || 'http://127.0.0.1:8001'
 

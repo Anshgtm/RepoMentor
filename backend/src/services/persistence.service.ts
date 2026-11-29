@@ -1,11 +1,9 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
 const DATA_DIR = process.env.VERCEL
-  ? '/tmp/.repomentor-data'
+  ? path.join(os.tmpdir(), '.repomentor-data')
   : path.resolve(__dirname, '../../../.repomentor-data')
 
 function ensureDataDir() {

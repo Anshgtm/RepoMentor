@@ -1,5 +1,4 @@
 {
-  "type": "module",
   "dependencies": {
     "vite": "^8.3.6"
   }
