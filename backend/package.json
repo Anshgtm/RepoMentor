@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "compile": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit"
   },
