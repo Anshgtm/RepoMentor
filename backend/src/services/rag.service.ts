@@ -152,7 +152,11 @@ export async function queryRag(
     // Service not reachable via HTTP; invoke Python RAG engine directly
   }
 
-  return executePythonRagDirectly('query', payload) as Promise<RagResponse>
+  try {
+    return (await executePythonRagDirectly('query', payload)) as Promise<RagResponse>
+  } catch {
+    return buildNodeFallbackQueryResponse(workspace, context, query)
+  }
 }
 
 /**
@@ -181,7 +185,11 @@ export async function summarizeRag(
     // Service not reachable via HTTP; invoke Python RAG engine directly
   }
 
-  return executePythonRagDirectly('summarize', payload) as Promise<RagSummaryResponse>
+  try {
+    return (await executePythonRagDirectly('summarize', payload)) as Promise<RagSummaryResponse>
+  } catch {
+    return buildNodeFallbackSummaryResponse(workspace, context)
+  }
 }
 
 /**
@@ -309,4 +317,117 @@ function executePythonRagDirectly(
     py.stdin.write(JSON.stringify({ action, payload }))
     py.stdin.end()
   })
+}
+
+function buildNodeFallbackQueryResponse(
+  workspace: WorkspaceRecord,
+  context: Awaited<ReturnType<typeof compileRepositoryContext>>,
+  query: string
+): RagResponse {
+  const terms = query
+    .toLowerCase()
+    .split(/[^a-z0-9_]+/)
+    .filter((t) => t.length > 2)
+
+  const ranked = context.files
+    .map((file) => {
+      const hay = `${file.file_path}\n${file.file_content}`.toLowerCase()
+      const hits = terms.reduce((acc, term) => acc + (hay.includes(term) ? 1 : 0), 0)
+      return { file, hits }
+    })
+    .sort((a, b) => b.hits - a.hits)
+
+  const topMatches = ranked.filter((r) => r.hits > 0).slice(0, 3)
+  const sources = topMatches.map(({ file, hits }) => {
+    const lines = file.file_content.split('\n')
+    return {
+      file_path: file.file_path,
+      start_line: 1,
+      end_line: Math.min(lines.length, 40),
+      relevance_score: hits,
+      preview: lines.slice(0, 12).join('\n'),
+    }
+  })
+
+  const overview = (context.project_overview || context.github_summary?.project_overview) as any
+  const analysis = (context.analysis || context.github_summary?.analysis) as any
+
+  let answer = ''
+  if (topMatches.length > 0) {
+    const primary = topMatches[0].file
+    const snippetLines = primary.file_content
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 6)
+      .join('\n')
+    answer = `In **${workspace.repository_name}**, the most relevant implementation for your question is in \`${primary.file_path}\`${
+      topMatches.length > 1
+        ? ` (alongside ${topMatches
+            .slice(1)
+            .map((m) => `\`${m.file.file_path}\``)
+            .join(', ')})`
+        : ''
+    }.\n\n\`\`\`\n${snippetLines}\n\`\`\``
+  } else if (overview?.what_the_project_is?.content) {
+    answer = `${overview.what_the_project_is.content}${
+      analysis?.entry_points?.length
+        ? `\n\nMain entry points: ${analysis.entry_points.map((e: string) => `\`${e}\``).join(', ')}.`
+        : ''
+    }`
+  } else {
+    answer = `${workspace.repository_name} has ${context.files.length} indexed source files available for inspection.`
+  }
+
+  return {
+    answer,
+    simplest_explanation: '',
+    sources,
+    model_mode: 'teacher_local_rag',
+    query,
+  }
+}
+
+function buildNodeFallbackSummaryResponse(
+  workspace: WorkspaceRecord,
+  context: Awaited<ReturnType<typeof compileRepositoryContext>>
+): RagSummaryResponse {
+  const summary = context.github_summary
+  const analysis = (context.analysis || summary?.analysis || {}) as any
+  const overview = (context.project_overview || summary?.project_overview || {}) as any
+
+  const techStack: string[] = Array.isArray(analysis.technologies) ? analysis.technologies : []
+  const entryPoints: string[] = Array.isArray(analysis.entry_points) ? analysis.entry_points : []
+  const routes: string[] = Array.isArray(analysis.routes_and_endpoints)
+    ? analysis.routes_and_endpoints
+    : []
+
+  return {
+    title: `Beginner Guide to ${workspace.repository_name}`,
+    headline:
+      overview?.what_the_project_is?.content ||
+      summary?.project_description ||
+      `${workspace.repository_name} repository overview.`,
+    problem_it_solves: overview?.problem_it_solves?.content,
+    target_audience: overview?.target_users?.content,
+    tech_stack: techStack,
+    entry_points: entryPoints,
+    core_parts: [
+      ...(entryPoints.length
+        ? [{ name: 'Entry Points', explanation: `Starts in ${entryPoints.slice(0, 3).join(', ')}.` }]
+        : []),
+      ...(routes.length
+        ? [{ name: 'API Routes', explanation: `Exposes ${routes.length} detected route handlers.` }]
+        : []),
+      {
+        name: 'Indexed Source Files',
+        explanation: `${context.files.length} source files analyzed in ${workspace.repository_name}.`,
+      },
+    ],
+    how_data_flows: Array.isArray(summary?.structured_overview?.how_it_works?.steps)
+      ? summary.structured_overview.how_it_works.steps
+      : ['User requests enter the application entry point and pass through core modules.'],
+    total_files_indexed: context.files.length,
+    free_guarantee: 'Grounded in static repository analysis.',
+  }
 }

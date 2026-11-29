@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
-const DATA_DIR = path.resolve(__dirname, '../../../.repomentor-data')
+const DATA_DIR = process.env.VERCEL
+  ? '/tmp/.repomentor-data'
+  : path.resolve(__dirname, '../../../.repomentor-data')
 
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {

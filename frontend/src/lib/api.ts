@@ -11,6 +11,9 @@ function resolveApiUrl() {
     // Hosted workspace previews expose services using matching port subdomains.
     const backendHost = hostname.replace(/-port-\d+(?=\.)/, '-port-8000')
     if (backendHost !== hostname) return `${protocol}//${backendHost}`
+
+    // In production (e.g. Vercel Services), /api is served on the same origin.
+    return ''
   }
 
   return 'http://localhost:8000'
