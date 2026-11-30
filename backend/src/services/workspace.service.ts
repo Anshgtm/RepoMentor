@@ -120,10 +120,16 @@ export function normalizeGithubUrl(url?: string | null): string | null {
 
 export async function createWorkspace(
   data: Pick<WorkspaceRecord, 'repository_name' | 'github_repository_url'>,
-  identity?: AccountIdentity | null
+  identity?: AccountIdentity | null,
+  preferredId?: string
 ): Promise<any> {
   const normalizedUrl = normalizeGithubUrl(data.github_repository_url)
   const now = new Date().toISOString()
+
+  if (!isDatabaseReady() && preferredId) {
+    const existingById = memoryWorkspaces.find((item) => item.id === preferredId)
+    if (existingById) return existingById
+  }
 
   if (normalizedUrl) {
     if (isDatabaseReady()) {
@@ -166,7 +172,7 @@ export async function createWorkspace(
   }
 
   const workspace: WorkspaceRecord = {
-    id: randomUUID(),
+    id: preferredId || randomUUID(),
     ...data,
     state: 'draft',
     source_file_count: 0,

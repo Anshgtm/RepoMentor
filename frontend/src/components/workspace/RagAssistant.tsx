@@ -124,7 +124,11 @@ export function RagAssistant({
     try {
       const res = await api.post<RagAnswer>(
         `/repository-workspaces/${workspace.id}/rag/ask`,
-        { query: q }
+        {
+          query: q,
+          repository_name: workspace.repository_name,
+          github_repository_url: workspace.github_repository_url,
+        }
       )
       const thoughtSeconds = Math.max(0.4, (performance.now() - startedAt) / 1000)
       const newItem: ChatMessageItem = {
@@ -136,16 +140,22 @@ export function RagAssistant({
         timestamp: Date.now(),
       }
       setMessages((prev) => [...prev, newItem])
-    } catch (err) {
+    } catch (err: any) {
       console.error(err)
       const thoughtSeconds = Math.max(0.4, (performance.now() - startedAt) / 1000)
+      const serverDetail = err?.response?.data?.detail
+      const status = err?.response?.status
+      const errorMessage = serverDetail
+        ? `Unable to answer right now: ${serverDetail}`
+        : status
+          ? `RAG request failed with HTTP ${status}. Please try again.`
+          : 'Unable to reach the RepoMentor RAG backend. Please try again in a moment.'
       const errorItem: ChatMessageItem = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         query: q,
         data: {
-          answer:
-            'Unable to reach the Python RAG model. Ensure the LangChain FAISS service is active on port 8001.',
-          simplest_explanation: 'Error connecting to RAG backend.',
+          answer: errorMessage,
+          simplest_explanation: serverDetail || 'Error connecting to RAG backend.',
           sources: [],
           model_mode: 'teacher_local_rag',
           query: q,
@@ -171,7 +181,13 @@ export function RagAssistant({
     setSummaryLoading(true)
     try {
       const res = await api.get<RagSummary>(
-        `/repository-workspaces/${workspace.id}/rag/summary`
+        `/repository-workspaces/${workspace.id}/rag/summary`,
+        {
+          params: {
+            repository_name: workspace.repository_name,
+            github_repository_url: workspace.github_repository_url,
+          },
+        }
       )
       setSummary(res.data)
       setMode('summary')

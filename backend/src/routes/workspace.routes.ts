@@ -280,7 +280,25 @@ export function workspaceRoutes(emit: (event: string, payload: unknown) => void)
 
   router.post('/:id/rag/ask', async (req, res) => {
     try {
-      const item = await findWorkspace(req.params.id, true)
+      let item = await findWorkspace(req.params.id, true)
+      if (!item) {
+        const repoName =
+          typeof req.body?.repository_name === 'string' ? req.body.repository_name.trim() : ''
+        const repoUrl =
+          typeof req.body?.github_repository_url === 'string'
+            ? req.body.github_repository_url.trim()
+            : ''
+        if (repoName || repoUrl) {
+          item = await createWorkspace(
+            {
+              repository_name: repoName || 'Repository',
+              github_repository_url: repoUrl || undefined,
+            },
+            extractAccountIdentity(req),
+            req.params.id
+          )
+        }
+      }
       if (!item) return res.status(404).json({ detail: 'Workspace not found.' })
       const query = typeof req.body?.query === 'string' ? req.body.query : ''
       if (!query.trim()) return res.status(422).json({ detail: 'A question or query is required.' })
@@ -304,7 +322,25 @@ export function workspaceRoutes(emit: (event: string, payload: unknown) => void)
 
   router.get('/:id/rag/summary', async (req, res) => {
     try {
-      const item = await findWorkspace(req.params.id, true)
+      let item = await findWorkspace(req.params.id, true)
+      if (!item) {
+        const repoName =
+          typeof req.query?.repository_name === 'string' ? req.query.repository_name.trim() : ''
+        const repoUrl =
+          typeof req.query?.github_repository_url === 'string'
+            ? req.query.github_repository_url.trim()
+            : ''
+        if (repoName || repoUrl) {
+          item = await createWorkspace(
+            {
+              repository_name: repoName || 'Repository',
+              github_repository_url: repoUrl || undefined,
+            },
+            extractAccountIdentity(req),
+            req.params.id
+          )
+        }
+      }
       if (!item) return res.status(404).json({ detail: 'Workspace not found.' })
       const summary = await summarizeRag(item)
 

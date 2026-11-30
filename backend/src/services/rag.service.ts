@@ -147,6 +147,18 @@ async function compileRepositoryContext(workspace: WorkspaceRecord) {
     })
   }
 
+  // Cap total file payload size so serverless function body stays well below Vercel's 4.5 MB limit
+  const MAX_TOTAL_BYTES = 2_800_000
+  const boundedFiles: Array<{ file_path: string; file_content: string }> = []
+  let runningBytes = 0
+  for (const f of files) {
+    const content = f.file_content.length > 180_000 ? f.file_content.slice(0, 180_000) : f.file_content
+    const entryBytes = Buffer.byteLength(f.file_path, 'utf8') + Buffer.byteLength(content, 'utf8')
+    if (runningBytes + entryBytes > MAX_TOTAL_BYTES) continue
+    boundedFiles.push({ file_path: f.file_path, file_content: content })
+    runningBytes += entryBytes
+  }
+
   return {
     repository_name: workspace.repository_name,
     github_repository_url: workspace.github_repository_url,
@@ -155,7 +167,7 @@ async function compileRepositoryContext(workspace: WorkspaceRecord) {
     project_overview: githubSummary?.project_overview,
     analysis: githubSummary?.analysis,
     readme: githubSummary?.readme_excerpt || '',
-    files,
+    files: boundedFiles,
   }
 }
 
