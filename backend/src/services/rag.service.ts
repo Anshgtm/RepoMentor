@@ -5,7 +5,46 @@ import type { SourceFile, WorkspaceRecord } from '../types/workspace.js'
 import { getAnalyzedRepositoryFiles, summarizeGithubRepository } from './github.service.js'
 import { readGithubFile } from './github-browser.service.js'
 
-const RAG_SERVICE_URL = process.env.RAG_SERVICE_URL || 'http://127.0.0.1:8001'
+const DEFAULT_LOCAL_RAG_URL = 'http://127.0.0.1:8001'
+
+function getRagServiceUrl(): string {
+  return (process.env.RAG_SERVICE_URL || DEFAULT_LOCAL_RAG_URL).replace(/\/+$/, '')
+}
+
+function getRagTimeoutMs(remoteMs: number, localMs: number): number {
+  return process.env.RAG_SERVICE_URL || process.env.VERCEL ? remoteMs : localMs
+}
+
+export async function checkRagHealth(): Promise<{
+  reachable: boolean
+  url_configured: boolean
+  details?: Record<string, unknown>
+  error?: string
+}> {
+  const baseUrl = getRagServiceUrl()
+  const urlConfigured = Boolean(process.env.RAG_SERVICE_URL)
+  try {
+    const res = await fetch(`${baseUrl}/health`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(getRagTimeoutMs(10000, 1500)),
+    })
+    if (res.ok) {
+      const details = (await res.json()) as Record<string, unknown>
+      return { reachable: true, url_configured: urlConfigured, details }
+    }
+    return {
+      reachable: false,
+      url_configured: urlConfigured,
+      error: `HTTP ${res.status}`,
+    }
+  } catch (err) {
+    return {
+      reachable: false,
+      url_configured: urlConfigured,
+      error: err instanceof Error ? err.message : 'Unable to reach RAG service',
+    }
+  }
+}
 
 export interface RagResponse {
   answer: string
@@ -134,17 +173,23 @@ export async function queryRag(
   }
 
   try {
-    const res = await fetch(`${RAG_SERVICE_URL}/query`, {
+    const res = await fetch(`${getRagServiceUrl()}/query`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(getRagTimeoutMs(25000, 2500)),
     })
 
     if (res.ok) {
       return (await res.json()) as RagResponse
     }
-  } catch {
+    if (process.env.RAG_SERVICE_URL) {
+      console.warn(`RAG service /query returned HTTP ${res.status}`)
+    }
+  } catch (err) {
+    if (process.env.RAG_SERVICE_URL) {
+      console.warn('RAG service /query request failed:', err instanceof Error ? err.message : err)
+    }
     // Service not reachable via HTTP; invoke Python RAG engine directly
   }
 
@@ -167,17 +212,23 @@ export async function summarizeRag(
   }
 
   try {
-    const res = await fetch(`${RAG_SERVICE_URL}/summarize`, {
+    const res = await fetch(`${getRagServiceUrl()}/summarize`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(getRagTimeoutMs(25000, 2500)),
     })
 
     if (res.ok) {
       return (await res.json()) as RagSummaryResponse
     }
-  } catch {
+    if (process.env.RAG_SERVICE_URL) {
+      console.warn(`RAG service /summarize returned HTTP ${res.status}`)
+    }
+  } catch (err) {
+    if (process.env.RAG_SERVICE_URL) {
+      console.warn('RAG service /summarize request failed:', err instanceof Error ? err.message : err)
+    }
     // Service not reachable via HTTP; invoke Python RAG engine directly
   }
 
@@ -195,17 +246,23 @@ export async function loadWebsiteUrl(url: string): Promise<any> {
   const payload = { url }
 
   try {
-    const res = await fetch(`${RAG_SERVICE_URL}/load-url`, {
+    const res = await fetch(`${getRagServiceUrl()}/load-url`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(getRagTimeoutMs(15000, 6000)),
     })
 
     if (res.ok) {
       return await res.json()
     }
-  } catch {
+    if (process.env.RAG_SERVICE_URL) {
+      console.warn(`RAG service /load-url returned HTTP ${res.status}`)
+    }
+  } catch (err) {
+    if (process.env.RAG_SERVICE_URL) {
+      console.warn('RAG service /load-url request failed:', err instanceof Error ? err.message : err)
+    }
     // Service not reachable via HTTP; invoke Python RAG engine directly
   }
 
@@ -234,14 +291,20 @@ export async function simplifyOverviewWithRag(payload: {
   }
 }> {
   try {
-    const res = await fetch(`${RAG_SERVICE_URL}/simplify-overview`, {
+    const res = await fetch(`${getRagServiceUrl()}/simplify-overview`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(getRagTimeoutMs(10000, 4000)),
     })
     if (res.ok) return (await res.json()) as any
-  } catch {
+    if (process.env.RAG_SERVICE_URL) {
+      console.warn(`RAG service /simplify-overview returned HTTP ${res.status}`)
+    }
+  } catch (err) {
+    if (process.env.RAG_SERVICE_URL) {
+      console.warn('RAG service /simplify-overview request failed:', err instanceof Error ? err.message : err)
+    }
     // Fall back to direct Python execution
   }
 

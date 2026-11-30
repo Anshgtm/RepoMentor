@@ -508,7 +508,10 @@ class RagEngine:
 
         if self.bm25_retriever:
             try:
-                bm25_results = self.bm25_retriever.get_relevant_documents(query)
+                if hasattr(self.bm25_retriever, "invoke"):
+                    bm25_results = self.bm25_retriever.invoke(query)
+                else:
+                    bm25_results = self.bm25_retriever.get_relevant_documents(query)
                 for rank, doc in enumerate(bm25_results[:top_k * 3]):
                     doc_id = f"{doc.metadata.get('file_path','')}:{doc.metadata.get('start_line',1)}:{doc.page_content[:80]}"
                     doc_store[doc_id] = doc

@@ -30,6 +30,11 @@ app.add_middleware(
 )
 
 
+@app.get("/")
+def root():
+    return health_check()
+
+
 @app.get("/health")
 def health_check():
     return {

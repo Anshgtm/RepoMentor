@@ -9,11 +9,30 @@
     },
     "backend": {
       "root": "backend",
-      "entrypoint": "src/server.ts"
+      "entrypoint": "src/server.ts",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "rag",
+          "format": "url",
+          "env": "RAG_SERVICE_URL"
+        }
+      ]
+    },
+    "rag": {
+      "root": "rag_service",
+      "framework": "fastapi",
+      "entrypoint": "server.py",
+      "rewrites": [
+        { "source": "/rag", "destination": "/" },
+        { "source": "/rag/:path(.*)?", "destination": "/:path" }
+      ]
     }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/rag", "destination": { "service": "rag" } },
+    { "source": "/rag/(.*)", "destination": { "service": "rag" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }
