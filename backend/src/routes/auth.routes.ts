@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
 import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
@@ -25,16 +25,137 @@ function persistMemoryUsers() {
   writeJsonStore(USERS_STORE, memoryUsers)
 }
 
+function resolveFrontendUrl(req: Request): string {
+  if (env.clientOrigin && env.clientOrigin !== '*') {
+    return env.clientOrigin.replace(/\/+$/, '')
+  }
+  const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim()
+  const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim()
+  const host = forwardedHost || req.get('host')
+  if (host) {
+    const proto = forwardedProto || (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https')
+    if (!process.env.VERCEL && host.endsWith(':8000')) {
+      return `${proto}://${host.replace(/:8000$/, ':5000')}`
+    }
+    return `${proto}://${host}`
+  }
+  return 'http://localhost:5000'
+}
+
+async function resolveGithubEmail(accessToken: string | undefined, username: string, profileEmail?: string | null): Promise<string> {
+  if (profileEmail) return profileEmail
+  if (accessToken) {
+    try {
+      const emailRes = await fetch('https://api.github.com/user/emails', {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: 'application/vnd.github.v3+json',
+          'User-Agent': 'RepoMentor-Architecture-Scanner',
+        },
+      })
+      if (emailRes.ok) {
+        const emails = (await emailRes.json()) as Array<{ email: string; primary?: boolean; verified?: boolean }>
+        const primary = emails.find((e) => e.primary && e.verified) || emails.find((e) => e.verified) || emails[0]
+        if (primary?.email) return primary.email
+      }
+    } catch {
+      // Fallback to noreply address below
+    }
+  }
+  return `${username.toLowerCase()}@users.noreply.github.com`
+}
+
+async function upsertGithubUser(params: {
+  email: string
+  github_id: number
+  username: string
+  name: string
+  avatar_url?: string
+}) {
+  const { email, github_id, username, name, avatar_url } = params
+  if (isDatabaseReady()) {
+    let user = await User.findOne({ $or: [{ github_id }, { email }, { github_username: username }] })
+    if (!user) {
+      user = await User.create({
+        email,
+        password_hash: 'github_oauth_user',
+        github_id,
+        github_username: username,
+        name,
+        avatar_url,
+      })
+    } else {
+      user.github_id = github_id
+      user.github_username = username
+      user.name = name
+      user.avatar_url = avatar_url
+      await user.save()
+    }
+    return user
+  }
+
+  let user = memoryUsers.find(
+    (item) => item.github_id === github_id || item.email === email || item.github_username === username
+  )
+  if (!user) {
+    user = {
+      id: randomUUID(),
+      email,
+      password_hash: 'github_oauth_user',
+      github_id,
+      github_username: username,
+      name,
+      avatar_url,
+    }
+    memoryUsers.push(user)
+  } else {
+    user.github_id = github_id
+    user.github_username = username
+    user.name = name
+    user.avatar_url = avatar_url
+  }
+  persistMemoryUsers()
+  return user
+}
+
+function signGithubJwt(params: {
+  userId: string
+  email: string
+  username: string
+  name: string
+  avatar_url?: string
+  github_id?: number
+}) {
+  return jwt.sign(
+    {
+      sub: params.userId,
+      email: params.email,
+      username: params.username,
+      github_username: params.username,
+      name: params.name,
+      avatar_url: params.avatar_url,
+      github_id: params.github_id,
+    },
+    env.jwtSecret,
+    { expiresIn: '7d' }
+  )
+}
+
 export function authRoutes() {
   const router = Router()
 
   // 1. GitHub OAuth Status & Authorize URL
-  router.get('/github/config', (req, res) => {
+  router.get('/github/config', (_req, res) => {
     const isConfigured = Boolean(env.githubClientId && env.githubClientSecret)
     const clientId = env.githubClientId || ''
-    const oauthUrl = isConfigured
-      ? `https://github.com/login/oauth/authorize?client_id=${clientId}&scope=read:user,user:email`
-      : null
+    const params = new URLSearchParams({
+      client_id: clientId,
+      scope: 'read:user user:email',
+    })
+    if (process.env.GITHUB_REDIRECT_URI?.trim()) {
+      params.set('redirect_uri', process.env.GITHUB_REDIRECT_URI.trim())
+    }
+    const oauthUrl = isConfigured ? `https://github.com/login/oauth/authorize?${params.toString()}` : null
 
     res.json({
       configured: isConfigured,
@@ -93,8 +214,13 @@ export function authRoutes() {
 
   // 3. GitHub OAuth Callback Endpoint (from GitHub's web OAuth flow)
   router.get('/github/callback', async (req, res) => {
-    const code = req.query.code as string
-    const frontendUrl = env.clientOrigin === '*' ? 'http://localhost:5000' : env.clientOrigin
+    const code = typeof req.query.code === 'string' ? req.query.code : ''
+    const oauthError = typeof req.query.error === 'string' ? req.query.error : ''
+    const frontendUrl = resolveFrontendUrl(req)
+
+    if (oauthError) {
+      return res.redirect(`${frontendUrl}/login?error=${encodeURIComponent(oauthError)}`)
+    }
 
     if (!code || !env.githubClientId || !env.githubClientSecret) {
       return res.redirect(`${frontendUrl}/login?error=github_oauth_unconfigured`)
@@ -114,7 +240,7 @@ export function authRoutes() {
         }),
       })
 
-      const tokenData = await tokenRes.json()
+      const tokenData: any = await tokenRes.json()
       if (!tokenData.access_token) {
         return res.redirect(`${frontendUrl}/login?error=github_auth_failed`)
       }
@@ -122,65 +248,47 @@ export function authRoutes() {
       const userRes = await fetch('https://api.github.com/user', {
         headers: {
           Authorization: `Bearer ${tokenData.access_token}`,
+          Accept: 'application/vnd.github.v3+json',
           'User-Agent': 'RepoMentor-Architecture-Scanner',
         },
       })
-      const githubUser = await userRes.json()
+      if (!userRes.ok) {
+        return res.redirect(`${frontendUrl}/login?error=github_user_fetch_failed`)
+      }
+
+      const githubUser: any = await userRes.json()
       const username = githubUser.login || 'github-user'
       const name = githubUser.name || username
       const avatar_url = githubUser.avatar_url
       const github_id = githubUser.id
-      const email = githubUser.email || `${username.toLowerCase()}@users.noreply.github.com`
+      const email = await resolveGithubEmail(tokenData.access_token, username, githubUser.email)
 
-      let user: any
-      if (isDatabaseReady()) {
-        user = await User.findOne({ $or: [{ email }, { github_id }, { github_username: username }] })
-        if (!user) {
-          user = await User.create({
-            email,
-            password_hash: 'github_oauth_user',
-            github_id,
-            github_username: username,
-            name,
-            avatar_url,
-          })
-        } else {
-          user.github_id = github_id
-          user.github_username = username
-          user.name = name
-          user.avatar_url = avatar_url
-          await user.save()
-        }
-      } else {
-        user = memoryUsers.find((item) => item.email === email || item.github_username === username)
-        if (!user) {
-          user = {
-            id: randomUUID(),
-            email,
-            password_hash: 'github_oauth_user',
-            github_id,
-            github_username: username,
-            name,
-            avatar_url,
-          }
-          memoryUsers.push(user)
-          persistMemoryUsers()
-        }
+      const user: any = await upsertGithubUser({ email, github_id, username, name, avatar_url })
+      const token = signGithubJwt({
+        userId: String(user._id || user.id),
+        email,
+        username,
+        name,
+        avatar_url,
+        github_id,
+      })
+
+      const callbackParams = new URLSearchParams({
+        token,
+        email,
+        username,
+        name,
+        avatar_url: avatar_url || '',
+        github_id: github_id ? String(github_id) : '',
+      })
+      if (typeof githubUser.public_repos === 'number') {
+        callbackParams.set('public_repos', String(githubUser.public_repos))
+      }
+      if (githubUser.html_url) {
+        callbackParams.set('html_url', String(githubUser.html_url))
       }
 
-      const token = jwt.sign(
-        { sub: String(user._id || user.id), email, username, name, avatar_url, github_id },
-        env.jwtSecret,
-        { expiresIn: '7d' }
-      )
-
-      return res.redirect(
-        `${frontendUrl}/auth/callback?token=${encodeURIComponent(token)}&email=${encodeURIComponent(
-          email
-        )}&username=${encodeURIComponent(username)}&name=${encodeURIComponent(
-          name
-        )}&avatar_url=${encodeURIComponent(avatar_url || '')}&github_id=${github_id || ''}`
-      )
+      return res.redirect(`${frontendUrl}/auth/callback?${callbackParams.toString()}`)
     } catch (err: any) {
       return res.redirect(`${frontendUrl}/login?error=${encodeURIComponent(err.message || 'oauth_error')}`)
     }
@@ -253,54 +361,17 @@ export function authRoutes() {
       const name = githubUser.name || username
       const avatar_url = githubUser.avatar_url
       const github_id = githubUser.id
-      const email = githubUser.email || `${username.toLowerCase()}@users.noreply.github.com`
+      const email = await resolveGithubEmail(userToken?.trim(), username, githubUser.email)
 
-      let user: any
-      if (isDatabaseReady()) {
-        user = await User.findOne({ $or: [{ email }, { github_id }, { github_username: username }] })
-        if (!user) {
-          user = await User.create({
-            email,
-            password_hash: 'github_oauth_user',
-            github_id,
-            github_username: username,
-            name,
-            avatar_url,
-          })
-        } else {
-          user.github_id = github_id
-          user.github_username = username
-          user.name = name
-          user.avatar_url = avatar_url
-          await user.save()
-        }
-      } else {
-        user = memoryUsers.find((item) => item.email === email || item.github_username === username)
-        if (!user) {
-          user = {
-            id: randomUUID(),
-            email,
-            password_hash: 'github_oauth_user',
-            github_id,
-            github_username: username,
-            name,
-            avatar_url,
-          }
-          memoryUsers.push(user)
-          persistMemoryUsers()
-        } else {
-          user.github_id = github_id
-          user.name = name
-          user.avatar_url = avatar_url
-          persistMemoryUsers()
-        }
-      }
-
-      const token = jwt.sign(
-        { sub: String(user._id || user.id), email, username, name, avatar_url, github_id },
-        env.jwtSecret,
-        { expiresIn: '7d' }
-      )
+      const user: any = await upsertGithubUser({ email, github_id, username, name, avatar_url })
+      const token = signGithubJwt({
+        userId: String(user._id || user.id),
+        email,
+        username,
+        name,
+        avatar_url,
+        github_id,
+      })
 
       res.json({
         token,
@@ -360,63 +431,26 @@ export function authRoutes() {
       const ghUser: any = await ghUserRes.json()
       const github_id = ghUser.id
       const github_username = ghUser.login
-      const email = ghUser.email || `${github_username}@users.noreply.github.com`
+      const email = await resolveGithubEmail(tokenData.access_token, github_username, ghUser.email)
       const name = ghUser.name || github_username
       const avatar_url = ghUser.avatar_url
 
-      let user: any = null
-      if (isDatabaseReady()) {
-        user = await User.findOne({ $or: [{ github_id }, { email }] })
-        if (!user) {
-          user = await User.create({
-            email,
-            github_id,
-            github_username,
-            name,
-            avatar_url,
-          })
-        } else {
-          user.github_id = github_id
-          user.github_username = github_username
-          user.name = name
-          user.avatar_url = avatar_url
-          await user.save()
-        }
-      } else {
-        user = memoryUsers.find((u) => u.github_id === github_id || u.email === email)
-        if (!user) {
-          user = {
-            id: randomUUID(),
-            email,
-            password_hash: '',
-            github_id,
-            github_username,
-            name,
-            avatar_url,
-          }
-          memoryUsers.push(user)
-          persistMemoryUsers()
-        } else {
-          user.github_id = github_id
-          user.github_username = github_username
-          user.name = name
-          user.avatar_url = avatar_url
-          persistMemoryUsers()
-        }
-      }
+      const user: any = await upsertGithubUser({
+        email,
+        github_id,
+        username: github_username,
+        name,
+        avatar_url,
+      })
 
-      const token = jwt.sign(
-        {
-          sub: String(user._id || user.id),
-          email: user.email,
-          github_id,
-          github_username,
-          name,
-          avatar_url,
-        },
-        env.jwtSecret,
-        { expiresIn: '7d' }
-      )
+      const token = signGithubJwt({
+        userId: String(user._id || user.id),
+        email: user.email,
+        username: github_username,
+        name,
+        avatar_url,
+        github_id,
+      })
 
       res.json({
         token,
