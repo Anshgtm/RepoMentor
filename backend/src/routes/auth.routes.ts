@@ -145,21 +145,22 @@ export function authRoutes() {
   const router = Router()
 
   // 1. GitHub OAuth Status & Authorize URL
-  router.get('/github/config', (_req, res) => {
+  router.get('/github/config', (req, res) => {
     const isConfigured = Boolean(env.githubClientId && env.githubClientSecret)
     const clientId = env.githubClientId || ''
+    const redirectUri =
+      process.env.GITHUB_REDIRECT_URI?.trim() || `${resolveFrontendUrl(req)}/api/auth/github/callback`
     const params = new URLSearchParams({
       client_id: clientId,
+      redirect_uri: redirectUri,
       scope: 'read:user user:email',
     })
-    if (process.env.GITHUB_REDIRECT_URI?.trim()) {
-      params.set('redirect_uri', process.env.GITHUB_REDIRECT_URI.trim())
-    }
     const oauthUrl = isConfigured ? `https://github.com/login/oauth/authorize?${params.toString()}` : null
 
     res.json({
       configured: isConfigured,
       oauthUrl,
+      redirectUri: isConfigured ? redirectUri : null,
     })
   })
 
@@ -227,6 +228,8 @@ export function authRoutes() {
     }
 
     try {
+      const redirectUri =
+        process.env.GITHUB_REDIRECT_URI?.trim() || `${frontendUrl}/api/auth/github/callback`
       const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
         headers: {
@@ -237,6 +240,7 @@ export function authRoutes() {
           client_id: env.githubClientId,
           client_secret: env.githubClientSecret,
           code,
+          redirect_uri: redirectUri,
         }),
       })
 
@@ -398,17 +402,21 @@ export function authRoutes() {
     }
 
     try {
+      const tokenBody: Record<string, string> = {
+        client_id: env.githubClientId,
+        client_secret: env.githubClientSecret,
+        code,
+      }
+      if (process.env.GITHUB_REDIRECT_URI?.trim()) {
+        tokenBody.redirect_uri = process.env.GITHUB_REDIRECT_URI.trim()
+      }
       const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          client_id: env.githubClientId,
-          client_secret: env.githubClientSecret,
-          code,
-        }),
+        body: JSON.stringify(tokenBody),
       })
 
       const tokenData: any = await tokenRes.json()
