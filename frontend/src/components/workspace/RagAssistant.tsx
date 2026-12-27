@@ -8,20 +8,18 @@ import {
   FolderTree,
   Globe,
   MessageSquare,
-  Moon,
   PlayCircle,
   Plus,
   RefreshCw,
   Route,
   Sparkles,
-  Sun,
   Target,
   Users,
   Wrench,
   X,
 } from 'lucide-react'
 import { api } from '../../lib/api'
-import { useAppState } from '../../state/AppState'
+import { ThemeToggle } from '../layout/ThemeToggle'
 import type { RagAnswer, RagSummary, Workspace } from '../../types/api'
 import { ChatTurn, ThinkingBubble, type ChatMessageItem } from './ChatTurn'
 
@@ -43,7 +41,6 @@ export function RagAssistant({
   fileCount?: number
   fullPage?: boolean
 }) {
-  const { state, dispatch } = useAppState()
   const effectiveFileCount = fileCount ?? workspace.source_file_count ?? 0
 
   const [mode, setMode] = useState<'qa' | 'summary'>('qa')
@@ -302,15 +299,7 @@ export function RagAssistant({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'toggle-theme' })}
-            aria-label={state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            title={state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="w-8 h-8 rounded-lg border border-white/[0.08] bg-[#14151a] hover:bg-white/[0.07] flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer shrink-0"
-          >
-            {state.theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-          </button>
+          <ThemeToggle />
         </div>
       </header>
 

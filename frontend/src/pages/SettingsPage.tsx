@@ -50,8 +50,8 @@ export function SettingsPage() {
             <ThemeOption
               active={state.theme === 'light'}
               icon={<Sun size={16} />}
-              label="Paper Light"
-              description="High daylight legibility, clean monochrome borders"
+              label="Warm Sandstone Light"
+              description="Warm parchment canvas with deep teal & bronze accents"
               onClick={() => dispatch({ type: 'set-theme', theme: 'light' })}
             />
           </div>
@@ -59,7 +59,7 @@ export function SettingsPage() {
           <div className="pt-4 border-t border-white/[0.08] text-xs font-mono text-zinc-400 flex items-center justify-between">
             <span>Font Rendering: Inter &amp; JetBrains Mono</span>
             <span className="text-emerald-400">
-              ACTIVE: {state.theme === 'light' ? 'PAPER LIGHT' : 'CARBON DARK'}
+              ACTIVE: {state.theme === 'light' ? 'WARM SANDSTONE' : 'CARBON DARK'}
             </span>
           </div>
         </section>

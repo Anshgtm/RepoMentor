@@ -35,20 +35,20 @@
 }
 
 :root.light {
-  --arc-canvas: #f8fafc;
-  --arc-frame: #ffffff;
-  --arc-sidebar: #f1f5f9;
-  --arc-surface: #ffffff;
-  --arc-surface-hover: #e2e8f0;
-  --arc-input: #ffffff;
-  --arc-border: rgba(15, 23, 42, 0.09);
-  --arc-border-medium: rgba(15, 23, 42, 0.15);
-  --arc-border-strong: rgba(15, 23, 42, 0.24);
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --arc-accent: #059669;
-  --arc-accent-dim: rgba(5, 150, 105, 0.1);
+  --arc-canvas: #f6f3ec;
+  --arc-frame: #fffdf9;
+  --arc-sidebar: #ede8dd;
+  --arc-surface: #fffdf9;
+  --arc-surface-hover: #e4ddd0;
+  --arc-input: #fffdf9;
+  --arc-border: rgba(23, 25, 20, 0.1);
+  --arc-border-medium: rgba(23, 25, 20, 0.16);
+  --arc-border-strong: rgba(23, 25, 20, 0.26);
+  --text-primary: #171914;
+  --text-secondary: #4f4b43;
+  --text-muted: #78716c;
+  --arc-accent: #0f766e;
+  --arc-accent-dim: rgba(15, 118, 110, 0.11);
   color-scheme: light;
 }
 
@@ -104,7 +104,7 @@
 }
 
 :root.light .arc-window-frame {
-  box-shadow: 0 20px 50px -15px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 22px 54px -16px rgba(23, 25, 20, 0.15), 0 1px 3px rgba(23, 25, 20, 0.06);
 }
 
 /* Arc Command Bar (⌘T / Ctrl+T style) */
@@ -119,8 +119,8 @@
 }
 
 :root.light .arc-command-bar {
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.05);
+  background: rgba(255, 253, 249, 0.96);
+  box-shadow: 0 10px 28px -6px rgba(23, 25, 20, 0.12), 0 1px 2px rgba(23, 25, 20, 0.05);
 }
 
 .arc-command-bar:focus-within {
@@ -129,8 +129,8 @@
 }
 
 :root.light .arc-command-bar:focus-within {
-  border-color: rgba(5, 150, 105, 0.65);
-  box-shadow: 0 14px 32px -6px rgba(15, 23, 42, 0.14), 0 0 0 2px rgba(5, 150, 105, 0.2);
+  border-color: rgba(15, 118, 110, 0.7);
+  box-shadow: 0 14px 32px -6px rgba(23, 25, 20, 0.14), 0 0 0 2px rgba(15, 118, 110, 0.2);
 }
 
 /* Arc Address / URI Bar */
@@ -148,7 +148,7 @@
 }
 
 :root.light .arc-address-bar {
-  background: #f1f5f9;
+  background: #ede8dd;
 }
 
 /* Arc Spaces Selector (Sidebar) */
@@ -230,16 +230,16 @@
 
 :root.light .arc-btn-primary,
 :root.light .rm-btn-primary {
-  background: #0f172a;
-  color: #ffffff;
-  border-color: #0f172a;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+  background: #171914;
+  color: #fffdf9;
+  border-color: #171914;
+  box-shadow: 0 1px 3px rgba(23, 25, 20, 0.2);
 }
 
 :root.light .arc-btn-primary:hover,
 :root.light .rm-btn-primary:hover {
-  background: #1e293b;
-  border-color: #1e293b;
+  background: #0f766e;
+  border-color: #0f766e;
 }
 
 .arc-btn-secondary,
@@ -271,16 +271,16 @@
 
 :root.light .arc-btn-secondary,
 :root.light .rm-btn-secondary {
-  background: #ffffff;
-  color: #0f172a;
-  border-color: rgba(15, 23, 42, 0.14);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  background: #fffdf9;
+  color: #171914;
+  border-color: rgba(23, 25, 20, 0.15);
+  box-shadow: 0 1px 2px rgba(23, 25, 20, 0.06);
 }
 
 :root.light .arc-btn-secondary:hover,
 :root.light .rm-btn-secondary:hover {
-  background: #f1f5f9;
-  border-color: rgba(15, 23, 42, 0.24);
+  background: #ede8dd;
+  border-color: rgba(23, 25, 20, 0.28);
 }
 
 /* Arc Keycap / Chip */
@@ -298,7 +298,7 @@
 }
 
 :root.light .arc-chip {
-  background: #f1f5f9;
+  background: #ede8dd;
 }
 
 /* Header */
@@ -312,7 +312,7 @@
 }
 
 :root.light .arc-header {
-  background: rgba(248, 250, 252, 0.88);
+  background: rgba(246, 243, 236, 0.88);
 }
 
 /* React Flow customizations */
@@ -343,7 +343,7 @@
 }
 
 /* ========================================================
-   PAPER LIGHT THEME OVERRIDES FOR DARK-TOKENIZED SURFACES
+   WARM SANDSTONE & TEAL LIGHT THEME OVERRIDES
    ======================================================== */
 
 /* Level 0: Page Canvas Backgrounds */
@@ -353,7 +353,7 @@ html.light [class*="bg-[#08090b]"],
 html.light [class*="bg-[#08090d]"],
 html.light [class*="bg-[#090a0d]"],
 html.light [class*="bg-[#090a0e]"] {
-  background-color: #f8fafc !important;
+  background-color: #f6f3ec !important;
 }
 
 /* Level 1: Secondary Panes, Sidebars & Code Wells */
@@ -371,7 +371,7 @@ html.light [class*="bg-[#0e1015]"],
 html.light [class*="bg-[#0e1017]"],
 html.light [class*="bg-[#0f1015]"],
 html.light [class*="bg-[#0f1118]"] {
-  background-color: #f1f5f9 !important;
+  background-color: #ede8dd !important;
 }
 
 /* Level 2: Elevated Cards, Navbars, Inputs & Modals */
@@ -400,18 +400,18 @@ html.light [class*="bg-[#181a26]"],
 html.light .bg-zinc-900,
 html.light [class*="bg-zinc-900/"],
 html.light .bg-zinc-950 {
-  background-color: #ffffff !important;
+  background-color: #fffdf9 !important;
 }
 
 /* Floating Navbar glass refinement in light mode */
 html.light header > div[class*="bg-[#141416]"] {
-  background-color: rgba(255, 255, 255, 0.88) !important;
-  box-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+  background-color: rgba(255, 253, 249, 0.9) !important;
+  box-shadow: 0 10px 30px -8px rgba(23, 25, 20, 0.14), 0 1px 2px rgba(23, 25, 20, 0.06) !important;
 }
 
 /* Sticky top bar glass refinement in light mode */
 html.light header[class*="bg-[#0b0c10]"] {
-  background-color: rgba(255, 255, 255, 0.92) !important;
+  background-color: rgba(255, 253, 249, 0.93) !important;
 }
 
 /* Level 3: Interactive Buttons, Chips & Raised Controls */
@@ -427,83 +427,83 @@ html.light [class*="bg-[#30363d]"],
 html.light [class*="bg-[#3f3f46]"],
 html.light .bg-zinc-800,
 html.light [class*="bg-zinc-800/"] {
-  background-color: #e2e8f0 !important;
+  background-color: #e4ddd0 !important;
 }
 
 html.light [class*="hover:bg-[#1"]:hover,
 html.light [class*="hover:bg-[#2"]:hover,
 html.light [class*="hover:bg-[#3"]:hover,
 html.light [class*="hover:bg-zinc-800"]:hover {
-  background-color: #cbd5e1 !important;
+  background-color: #d8cfc0 !important;
 }
 
-/* Translucent white overlays -> subtle slate tint */
+/* Translucent white overlays -> warm sandstone tint */
 html.light [class*="bg-white/"] {
-  background-color: rgba(15, 23, 42, 0.05) !important;
+  background-color: rgba(23, 25, 20, 0.055) !important;
 }
 
 html.light [class*="hover:bg-white/"]:hover {
-  background-color: rgba(15, 23, 42, 0.09) !important;
+  background-color: rgba(23, 25, 20, 0.1) !important;
 }
 
-/* Inverted Primary Solid White Buttons & Badges -> Deep Slate with White Ink */
+/* Inverted Primary Solid White Buttons & Badges -> Obsidian-Olive with Warm Ivory Ink */
 html.light .bg-white {
-  background-color: #0f172a !important;
-  color: #ffffff !important;
+  background-color: #171914 !important;
+  color: #fffdf9 !important;
 }
 
 html.light .bg-white:hover {
-  background-color: #1e293b !important;
+  background-color: #0f766e !important;
 }
 
 html.light .bg-white svg,
 html.light .bg-white span {
-  color: #ffffff !important;
+  color: #fffdf9 !important;
 }
 
-/* Hairline White Borders -> Subtle Slate Hairlines */
+/* Hairline White Borders -> Warm Stone Hairlines */
 html.light [class*="border-white/"],
 html.light .border-zinc-700 {
-  border-color: rgba(15, 23, 42, 0.1) !important;
+  border-color: rgba(23, 25, 20, 0.11) !important;
 }
 
 html.light [class*="hover:border-white/"]:hover {
-  border-color: rgba(15, 23, 42, 0.22) !important;
+  border-color: rgba(23, 25, 20, 0.25) !important;
 }
 
 /* Typography Hierarchy */
 html.light .text-white,
 html.light .text-zinc-100,
 html.light .text-zinc-200 {
-  color: #0f172a !important;
+  color: #171914 !important;
 }
 
 html.light .text-zinc-300 {
-  color: #334155 !important;
+  color: #3b3831 !important;
 }
 
 html.light .text-zinc-400 {
-  color: #475569 !important;
+  color: #57534e !important;
 }
 
 html.light .text-zinc-500,
 html.light .text-zinc-600 {
-  color: #64748b !important;
+  color: #78716c !important;
 }
 
 html.light .text-zinc-700 {
-  color: #94a3b8 !important;
+  color: #a8a29e !important;
 }
 
 html.light [class*="hover:text-white"]:hover,
 html.light [class*="hover:text-zinc-100"]:hover,
 html.light [class*="hover:text-zinc-200"]:hover {
-  color: #0f172a !important;
+  color: #0f766e !important;
 }
 
 html.light input::placeholder,
 html.light textarea::placeholder {
-  color: #94a3b8 !important;
+  color: #8c857b !important;
 }
 
 /* Keep white text inside solid colored / gradient / primary-inverted buttons */
@@ -514,13 +514,13 @@ html.light .bg-emerald-500 .text-white,
 html.light [class*="from-"].text-white,
 html.light .rm-btn-primary,
 html.light .arc-btn-primary {
-  color: #ffffff !important;
+  color: #fffdf9 !important;
 }
 
-/* Accent Text Legibility on Light Surfaces */
+/* Accent Text Legibility on Warm Light Surfaces (Deep Forest Teal & Warm Bronze) */
 html.light .text-emerald-300,
 html.light .text-emerald-400 {
-  color: #047857 !important;
+  color: #0f766e !important;
 }
 
 html.light .text-sky-300,
@@ -555,7 +555,7 @@ html.light [class*="shadow-[0_20px_50px"],
 html.light [class*="shadow-[0_16px_40px"],
 html.light [class*="shadow-[0_18px_40px"],
 html.light .shadow-2xl {
-  box-shadow: 0 18px 42px -12px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06) !important;
+  box-shadow: 0 18px 44px -14px rgba(23, 25, 20, 0.13), 0 1px 3px rgba(23, 25, 20, 0.06) !important;
 }
 
 /* ========================================================

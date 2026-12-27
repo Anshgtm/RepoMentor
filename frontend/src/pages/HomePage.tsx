@@ -25,6 +25,7 @@ import {
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { Shell } from '../components/layout/Shell'
+import { BentoCapabilities } from '../components/landing/BentoCapabilities'
 import { api } from '../lib/api'
 import { useWorkspaces } from '../hooks/useWorkspaces'
 import { useAppState } from '../state/AppState'
@@ -1000,6 +1001,9 @@ export function HomePage() {
             </div>
           )}
         </section>
+
+        {/* Bento Capabilities Grid */}
+        <BentoCapabilities />
       </div>
     </Shell>
   )

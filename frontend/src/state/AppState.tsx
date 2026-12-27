@@ -93,7 +93,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('repository-guide-theme', state.theme)
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) {
-      meta.setAttribute('content', state.theme === 'light' ? '#f8fafc' : '#08090c')
+      meta.setAttribute('content', state.theme === 'light' ? '#f6f3ec' : '#08090c')
     }
   }, [state.theme])
 
