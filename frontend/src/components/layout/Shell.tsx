@@ -6,6 +6,8 @@ import {
   X,
   ShieldAlert,
   Github,
+  Sun,
+  Moon,
 } from 'lucide-react'
 import Lenis from 'lenis'
 import 'lenis/dist/lenis.css'
@@ -189,8 +191,18 @@ export function Shell({ children, hideFooter = false }: { children: React.ReactN
             </Link>
           </nav>
 
-          {/* Right: Desktop Auth CTA + Mobile Menu Toggle */}
+          {/* Right: Theme Toggle + Desktop Auth CTA + Mobile Menu Toggle */}
           <div className="flex items-center justify-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'toggle-theme' })}
+              aria-label={state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="w-8 h-8 rounded-full border border-white/10 bg-white/[0.04] hover:bg-white/[0.1] flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer shrink-0"
+            >
+              {state.theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            </button>
+
             <div className="hidden md:flex items-center gap-2.5">
               {state.authEmail ? (
                 <>

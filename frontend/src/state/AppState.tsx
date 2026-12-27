@@ -17,6 +17,7 @@ type Action =
   | { type: 'select-workspace'; id: string }
   | { type: 'clear-selection' }
   | { type: 'set-theme'; theme: Theme }
+  | { type: 'toggle-theme' }
   | { type: 'set-auth'; email: string; user?: GithubUserProfile }
   | { type: 'clear-auth' }
 
@@ -34,6 +35,7 @@ const StateContext = createContext<ContextValue | null>(null)
 function reducer(state: State, action: Action): State {
   if (action.type === 'select-workspace') return { ...state, selectedWorkspaceId: action.id }
   if (action.type === 'set-theme') return { ...state, theme: action.theme }
+  if (action.type === 'toggle-theme') return { ...state, theme: state.theme === 'dark' ? 'light' : 'dark' }
   if (action.type === 'set-auth') return { ...state, authEmail: action.email, githubUser: action.user }
   if (action.type === 'clear-auth') return { ...state, authEmail: undefined, githubUser: undefined }
   return { ...state, selectedWorkspaceId: undefined }
@@ -85,8 +87,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   useEffect(() => {
-    document.documentElement.classList.toggle('light', state.theme === 'light')
+    const root = document.documentElement
+    root.classList.toggle('light', state.theme === 'light')
+    root.classList.toggle('dark', state.theme === 'dark')
     localStorage.setItem('repository-guide-theme', state.theme)
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) {
+      meta.setAttribute('content', state.theme === 'light' ? '#f8fafc' : '#08090c')
+    }
   }, [state.theme])
 
   useEffect(() => {

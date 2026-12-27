@@ -6,7 +6,6 @@
 /* ========================================================
    ARC UI DESIGN SYSTEM SPECIFICATION
    Inspired by The Browser Company's Arc & Arc.net
-   Strictly adheres to all 19 rules (zero gradient blobs, zero circle icons, zero emojis)
    ======================================================== */
 
 :root {
@@ -28,7 +27,7 @@
   --text-secondary: #94a3b8;
   --text-muted: #556277;
 
-  /* High-Voltage Accent (Used with surgical discipline) */
+  /* High-Voltage Accent */
   --arc-accent: #10b981;
   --arc-accent-dim: rgba(16, 185, 129, 0.12);
 
@@ -38,16 +37,16 @@
 :root.light {
   --arc-canvas: #f8fafc;
   --arc-frame: #ffffff;
-  --arc-sidebar: #f1f3f6;
+  --arc-sidebar: #f1f5f9;
   --arc-surface: #ffffff;
-  --arc-surface-hover: #e9ecf0;
+  --arc-surface-hover: #e2e8f0;
   --arc-input: #ffffff;
-  --arc-border: rgba(0, 0, 0, 0.08);
-  --arc-border-medium: rgba(0, 0, 0, 0.14);
-  --arc-border-strong: rgba(0, 0, 0, 0.22);
+  --arc-border: rgba(15, 23, 42, 0.09);
+  --arc-border-medium: rgba(15, 23, 42, 0.15);
+  --arc-border-strong: rgba(15, 23, 42, 0.24);
   --text-primary: #0f172a;
   --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --text-muted: #64748b;
   --arc-accent: #059669;
   --arc-accent-dim: rgba(5, 150, 105, 0.1);
   color-scheme: light;
@@ -70,6 +69,7 @@
     color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     letter-spacing: -0.011em;
+    transition: background-color 0.2s ease, color 0.15s ease;
   }
   h1, h2, h3, h4, .font-heading {
     font-family: 'Inter', sans-serif;
@@ -77,6 +77,9 @@
   }
   h2 {
     opacity: 0.7;
+  }
+  :root.light h2 {
+    opacity: 0.92;
   }
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', monospace;
@@ -100,6 +103,10 @@
   box-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.9), inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
+:root.light .arc-window-frame {
+  box-shadow: 0 20px 50px -15px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
 /* Arc Command Bar (⌘T / Ctrl+T style) */
 .arc-command-bar {
   position: relative;
@@ -111,9 +118,19 @@
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+:root.light .arc-command-bar {
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
 .arc-command-bar:focus-within {
   border-color: rgba(16, 185, 129, 0.7);
   box-shadow: 0 16px 40px -4px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(16, 185, 129, 0.4);
+}
+
+:root.light .arc-command-bar:focus-within {
+  border-color: rgba(5, 150, 105, 0.65);
+  box-shadow: 0 14px 32px -6px rgba(15, 23, 42, 0.14), 0 0 0 2px rgba(5, 150, 105, 0.2);
 }
 
 /* Arc Address / URI Bar */
@@ -128,6 +145,10 @@
   font-family: 'Geist Mono', monospace;
   font-size: 0.72rem;
   color: var(--text-secondary);
+}
+
+:root.light .arc-address-bar {
+  background: #f1f5f9;
 }
 
 /* Arc Spaces Selector (Sidebar) */
@@ -158,6 +179,10 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
+:root.light .arc-space-tab.is-active {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
 /* Arc Split View Diagnostic Pane */
 .arc-split-pane {
   background: var(--arc-surface);
@@ -168,19 +193,24 @@
   transition: all 0.2s ease;
 }
 
+:root.light .arc-split-pane {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
 .arc-split-pane:hover {
   border-color: var(--arc-border-medium);
 }
 
-/* Arc Buttons */
-.arc-btn-primary {
+/* Arc & RepoMentor Buttons */
+.arc-btn-primary,
+.rm-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
   background: #ffffff;
   color: #08090c;
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-weight: 600;
   font-size: 0.82rem;
   padding: 0.55rem 1.1rem;
@@ -192,19 +222,35 @@
   cursor: pointer;
 }
 
-.arc-btn-primary:hover {
+.arc-btn-primary:hover,
+.rm-btn-primary:hover {
   background: #f1f5f9;
   transform: translateY(-1px);
 }
 
-.arc-btn-secondary {
+:root.light .arc-btn-primary,
+:root.light .rm-btn-primary {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+}
+
+:root.light .arc-btn-primary:hover,
+:root.light .rm-btn-primary:hover {
+  background: #1e293b;
+  border-color: #1e293b;
+}
+
+.arc-btn-secondary,
+.rm-btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
   background: rgba(255, 255, 255, 0.04);
   color: #f1f5f9;
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-weight: 500;
   font-size: 0.82rem;
   padding: 0.55rem 1.1rem;
@@ -216,10 +262,25 @@
   cursor: pointer;
 }
 
-.arc-btn-secondary:hover {
+.arc-btn-secondary:hover,
+.rm-btn-secondary:hover {
   background: rgba(255, 255, 255, 0.08);
   border-color: var(--arc-border-strong);
   transform: translateY(-1px);
+}
+
+:root.light .arc-btn-secondary,
+:root.light .rm-btn-secondary {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+:root.light .arc-btn-secondary:hover,
+:root.light .rm-btn-secondary:hover {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.24);
 }
 
 /* Arc Keycap / Chip */
@@ -236,6 +297,10 @@
   color: var(--text-secondary);
 }
 
+:root.light .arc-chip {
+  background: #f1f5f9;
+}
+
 /* Header */
 .arc-header {
   position: sticky;
@@ -244,6 +309,10 @@
   background: rgba(8, 9, 12, 0.88);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--arc-border);
+}
+
+:root.light .arc-header {
+  background: rgba(248, 250, 252, 0.88);
 }
 
 /* React Flow customizations */
@@ -258,6 +327,10 @@
   padding: 6px 12px !important;
 }
 
+:root.light .react-flow__node {
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+}
+
 .react-flow__edge-path {
   stroke: var(--arc-accent) !important;
   stroke-width: 1.5px !important;
@@ -267,6 +340,222 @@
   border: 1px solid var(--arc-border) !important;
   border-radius: 4px !important;
   background: var(--arc-sidebar) !important;
+}
+
+/* ========================================================
+   PAPER LIGHT THEME OVERRIDES FOR DARK-TOKENIZED SURFACES
+   ======================================================== */
+
+/* Level 0: Page Canvas Backgrounds */
+html.light [class*="bg-[#07080b]"],
+html.light [class*="bg-[#08090a]"],
+html.light [class*="bg-[#08090b]"],
+html.light [class*="bg-[#08090d]"],
+html.light [class*="bg-[#090a0d]"],
+html.light [class*="bg-[#090a0e]"] {
+  background-color: #f8fafc !important;
+}
+
+/* Level 1: Secondary Panes, Sidebars & Code Wells */
+html.light [class*="bg-[#0a0c0e]"],
+html.light [class*="bg-[#0b0c10]"],
+html.light [class*="bg-[#0c0d12]"],
+html.light [class*="bg-[#0c0d14]"],
+html.light [class*="bg-[#0c0e14]"],
+html.light [class*="bg-[#0c0f11]"],
+html.light [class*="bg-[#0d0e14]"],
+html.light [class*="bg-[#0d1117]"],
+html.light [class*="bg-[#0e0f11]"],
+html.light [class*="bg-[#0e0f12]"],
+html.light [class*="bg-[#0e1015]"],
+html.light [class*="bg-[#0e1017]"],
+html.light [class*="bg-[#0f1015]"],
+html.light [class*="bg-[#0f1118]"] {
+  background-color: #f1f5f9 !important;
+}
+
+/* Level 2: Elevated Cards, Navbars, Inputs & Modals */
+html.light [class*="bg-[#101116]"],
+html.light [class*="bg-[#101217]"],
+html.light [class*="bg-[#10121a]"],
+html.light [class*="bg-[#111214]"],
+html.light [class*="bg-[#111216]"],
+html.light [class*="bg-[#111217]"],
+html.light [class*="bg-[#111319]"],
+html.light [class*="bg-[#121318]"],
+html.light [class*="bg-[#12141c]"],
+html.light [class*="bg-[#12141e]"],
+html.light [class*="bg-[#131520]"],
+html.light [class*="bg-[#141416]"],
+html.light [class*="bg-[#141518]"],
+html.light [class*="bg-[#14151a]"],
+html.light [class*="bg-[#141622]"],
+html.light [class*="bg-[#15161a]"],
+html.light [class*="bg-[#16171b]"],
+html.light [class*="bg-[#161820]"],
+html.light [class*="bg-[#161b22]"],
+html.light [class*="bg-[#18181b]"],
+html.light [class*="bg-[#181a21]"],
+html.light [class*="bg-[#181a26]"],
+html.light .bg-zinc-900,
+html.light [class*="bg-zinc-900/"],
+html.light .bg-zinc-950 {
+  background-color: #ffffff !important;
+}
+
+/* Floating Navbar glass refinement in light mode */
+html.light header > div[class*="bg-[#141416]"] {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  box-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+}
+
+/* Sticky top bar glass refinement in light mode */
+html.light header[class*="bg-[#0b0c10]"] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+}
+
+/* Level 3: Interactive Buttons, Chips & Raised Controls */
+html.light [class*="bg-[#1a1d24]"],
+html.light [class*="bg-[#1a1d28]"],
+html.light [class*="bg-[#1b1d24]"],
+html.light [class*="bg-[#1c2128]"],
+html.light [class*="bg-[#21262d]"],
+html.light [class*="bg-[#222634]"],
+html.light [class*="bg-[#242938]"],
+html.light [class*="bg-[#27272a]"],
+html.light [class*="bg-[#30363d]"],
+html.light [class*="bg-[#3f3f46]"],
+html.light .bg-zinc-800,
+html.light [class*="bg-zinc-800/"] {
+  background-color: #e2e8f0 !important;
+}
+
+html.light [class*="hover:bg-[#1"]:hover,
+html.light [class*="hover:bg-[#2"]:hover,
+html.light [class*="hover:bg-[#3"]:hover,
+html.light [class*="hover:bg-zinc-800"]:hover {
+  background-color: #cbd5e1 !important;
+}
+
+/* Translucent white overlays -> subtle slate tint */
+html.light [class*="bg-white/"] {
+  background-color: rgba(15, 23, 42, 0.05) !important;
+}
+
+html.light [class*="hover:bg-white/"]:hover {
+  background-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+/* Inverted Primary Solid White Buttons & Badges -> Deep Slate with White Ink */
+html.light .bg-white {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+}
+
+html.light .bg-white:hover {
+  background-color: #1e293b !important;
+}
+
+html.light .bg-white svg,
+html.light .bg-white span {
+  color: #ffffff !important;
+}
+
+/* Hairline White Borders -> Subtle Slate Hairlines */
+html.light [class*="border-white/"],
+html.light .border-zinc-700 {
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html.light [class*="hover:border-white/"]:hover {
+  border-color: rgba(15, 23, 42, 0.22) !important;
+}
+
+/* Typography Hierarchy */
+html.light .text-white,
+html.light .text-zinc-100,
+html.light .text-zinc-200 {
+  color: #0f172a !important;
+}
+
+html.light .text-zinc-300 {
+  color: #334155 !important;
+}
+
+html.light .text-zinc-400 {
+  color: #475569 !important;
+}
+
+html.light .text-zinc-500,
+html.light .text-zinc-600 {
+  color: #64748b !important;
+}
+
+html.light .text-zinc-700 {
+  color: #94a3b8 !important;
+}
+
+html.light [class*="hover:text-white"]:hover,
+html.light [class*="hover:text-zinc-100"]:hover,
+html.light [class*="hover:text-zinc-200"]:hover {
+  color: #0f172a !important;
+}
+
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Keep white text inside solid colored / gradient / primary-inverted buttons */
+html.light .bg-emerald-600.text-white,
+html.light .bg-emerald-500.text-white,
+html.light .bg-emerald-600 .text-white,
+html.light .bg-emerald-500 .text-white,
+html.light [class*="from-"].text-white,
+html.light .rm-btn-primary,
+html.light .arc-btn-primary {
+  color: #ffffff !important;
+}
+
+/* Accent Text Legibility on Light Surfaces */
+html.light .text-emerald-300,
+html.light .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html.light .text-sky-300,
+html.light .text-sky-400 {
+  color: #0369a1 !important;
+}
+
+html.light .text-amber-300,
+html.light .text-amber-400,
+html.light .text-amber-200\/90,
+html.light .text-amber-100 {
+  color: #b45309 !important;
+}
+
+html.light .text-violet-300,
+html.light .text-purple-400 {
+  color: #6d28d9 !important;
+}
+
+html.light .text-blue-300,
+html.light .text-blue-400 {
+  color: #1d4ed8 !important;
+}
+
+html.light .text-red-300,
+html.light .text-red-400 {
+  color: #b91c1c !important;
+}
+
+/* Subtle Card Elevation in Light Mode */
+html.light [class*="shadow-[0_20px_50px"],
+html.light [class*="shadow-[0_16px_40px"],
+html.light [class*="shadow-[0_18px_40px"],
+html.light .shadow-2xl {
+  box-shadow: 0 18px 42px -12px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06) !important;
 }
 
 /* ========================================================
@@ -373,6 +662,20 @@
   animation: rm-shimmer-sweep 2.2s linear infinite;
 }
 
+:root.light .rm-shimmer-text {
+  background: linear-gradient(
+    90deg,
+    rgba(71, 85, 105, 0.7) 0%,
+    rgba(15, 23, 42, 0.98) 45%,
+    rgba(5, 150, 105, 0.9) 55%,
+    rgba(71, 85, 105, 0.7) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 .rm-skeleton-bar {
   background: linear-gradient(
     90deg,
@@ -382,6 +685,16 @@
   );
   background-size: 200% 100%;
   animation: rm-shimmer-sweep 1.8s ease-in-out infinite;
+}
+
+:root.light .rm-skeleton-bar {
+  background: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.05) 0%,
+    rgba(15, 23, 42, 0.12) 50%,
+    rgba(15, 23, 42, 0.05) 100%
+  );
+  background-size: 200% 100%;
 }
 
 .rm-stream-cursor {
@@ -417,6 +730,6 @@
   }
   .rm-shimmer-text {
     background: none;
-    color: #e4e4e7;
+    color: var(--text-primary);
   }
 }

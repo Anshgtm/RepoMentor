@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Check, Moon, Sun, Monitor, Sliders } from 'lucide-react'
+import { ArrowLeft, Check, Moon, Sun, Sliders } from 'lucide-react'
 import { Shell } from '../components/layout/Shell'
 import { useAppState } from '../state/AppState'
 
@@ -8,29 +8,33 @@ export function SettingsPage() {
 
   return (
     <Shell>
-      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-        <Link to="/" className="text-link mb-6 inline-flex">
-          ← Back to repository index
+      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8 space-y-6">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-400 hover:text-white transition-colors"
+        >
+          <ArrowLeft size={13} />
+          <span>Back to repository index</span>
         </Link>
 
-        <div className="mb-8">
-          <h1 className="text-3xl font-semibold tracking-tight text-ink">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white font-heading">
             Interface Preferences
           </h1>
-          <p className="mt-2 text-sm text-muted max-w-xl leading-relaxed">
+          <p className="mt-2 text-sm text-zinc-400 max-w-xl leading-relaxed font-sans">
             Configure reading themes and typography contrast for extended code analysis and architectural reviews.
           </p>
         </div>
 
-        <section className="panel border border-line-strong p-6 sm:p-8 bg-surface space-y-6">
-          <div className="flex items-start justify-between pb-4 border-b border-line">
+        <section className="rounded-xl border border-white/[0.08] bg-[#141416] p-6 sm:p-8 space-y-6 shadow-sm">
+          <div className="flex items-start justify-between pb-4 border-b border-white/[0.08]">
             <div>
-              <h2 className="text-lg font-semibold text-ink">Reading Contrast Mode</h2>
-              <p className="text-xs text-muted mt-1">
+              <h2 className="text-base sm:text-lg font-semibold text-white">Reading Contrast Mode</h2>
+              <p className="text-xs text-zinc-400 mt-1">
                 Preference is saved in browser localStorage for this device.
               </p>
             </div>
-            <div className="p-2 border border-line bg-surface-raised text-muted rounded-[2px]">
+            <div className="p-2 border border-white/[0.08] bg-white/[0.04] text-zinc-400 rounded-md">
               <Sliders size={16} />
             </div>
           </div>
@@ -52,9 +56,11 @@ export function SettingsPage() {
             />
           </div>
 
-          <div className="pt-4 border-t border-line text-xs font-mono text-muted flex items-center justify-between">
+          <div className="pt-4 border-t border-white/[0.08] text-xs font-mono text-zinc-400 flex items-center justify-between">
             <span>Font Rendering: Inter &amp; JetBrains Mono</span>
-            <span className="text-emerald-400">STATUS: OPTIMAL</span>
+            <span className="text-emerald-400">
+              ACTIVE: {state.theme === 'light' ? 'PAPER LIGHT' : 'CARBON DARK'}
+            </span>
           </div>
         </section>
       </div>
@@ -79,22 +85,28 @@ function ThemeOption({
     <button
       type="button"
       onClick={onClick}
-      className={`p-4 border text-left rounded-[2px] transition-colors flex items-start justify-between ${
+      className={`p-4 border text-left rounded-lg transition-colors flex items-start justify-between cursor-pointer ${
         active
-          ? 'border-emerald-500 bg-surface-raised'
-          : 'border-line bg-surface hover:border-line-strong hover:bg-surface-raised'
+          ? 'border-emerald-500/60 bg-emerald-500/[0.08]'
+          : 'border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16] hover:bg-white/[0.05]'
       }`}
     >
       <div className="flex items-start gap-3">
-        <span className={`p-2 border rounded-[2px] ${active ? 'border-emerald-500/30 text-emerald-400 bg-emerald-500/10' : 'border-line text-muted bg-surface'}`}>
+        <span
+          className={`p-2 border rounded-md ${
+            active
+              ? 'border-emerald-500/30 text-emerald-400 bg-emerald-500/10'
+              : 'border-white/[0.08] text-zinc-400 bg-white/[0.04]'
+          }`}
+        >
           {icon}
         </span>
         <div>
-          <strong className="block text-sm font-semibold text-ink">{label}</strong>
-          <small className="block text-xs text-muted mt-1 leading-relaxed">{description}</small>
+          <strong className="block text-sm font-semibold text-white">{label}</strong>
+          <small className="block text-xs text-zinc-400 mt-1 leading-relaxed">{description}</small>
         </div>
       </div>
-      {active && <Check className="text-emerald-400 mt-1" size={16} />}
+      {active && <Check className="text-emerald-400 mt-1 shrink-0" size={16} />}
     </button>
   )
 }
