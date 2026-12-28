@@ -14,21 +14,19 @@ const stacks=[
 function Logo({item}) {
   return (
     <span
-      role="img"
-      aria-label={item.name}
       style={{
         display:'inline-flex',
         alignItems:'center',
         gap:8,
-        fontFamily:'InterDisplay,Inter,sans-serif',
+        fontFamily:'Inter,sans-serif',
         fontSize:16,
         fontWeight:600,
         letterSpacing:'-0.03em',
-        color:'currentColor',
-        opacity:0.86
+        color:'#1f2329',
+        opacity:0.9
       }}
     >
-      <span style={{width:7,height:7,borderRadius:99,background:'currentColor',opacity:0.45}}/>
+      <span style={{width:7,height:7,borderRadius:99,background:'#1f2329',opacity:0.45,flexShrink:0}}/>
       {item.name}
     </span>
   );
