@@ -3,24 +3,24 @@
   <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <meta name="theme-color" content="#08090c"/>
+    <meta name="theme-color" content="#ffffff"/>
     <script>
       (function () {
         try {
           var saved = localStorage.getItem('repository-guide-theme');
-          var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+          var theme = saved === 'dark' || saved === 'light' ? saved : 'light';
           var root = document.documentElement;
           root.classList.toggle('light', theme === 'light');
           root.classList.toggle('dark', theme === 'dark');
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', theme === 'light' ? '#f6f3ec' : '#08090c');
+          if (meta) meta.setAttribute('content', theme === 'light' ? '#ffffff' : '#08090c');
         } catch (e) {}
       })();
     </script>
-    <link rel="icon" type="image/svg+xml" href="/repomentor-mark.svg"/>
+    <link rel="icon" type="image/png" href="/repomentor-icon.png"/>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <title>RepoMentor</title>
   </head>
   <body>

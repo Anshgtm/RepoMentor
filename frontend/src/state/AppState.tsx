@@ -50,7 +50,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     } catch {}
 
     return {
-      theme: (localStorage.getItem('repository-guide-theme') as Theme) || 'dark',
+      theme: (localStorage.getItem('repository-guide-theme') as Theme) || 'light',
       authEmail: localStorage.getItem('repository-guide-email') || undefined,
       githubUser: savedUser,
     }
@@ -93,7 +93,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('repository-guide-theme', state.theme)
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) {
-      meta.setAttribute('content', state.theme === 'light' ? '#f6f3ec' : '#08090c')
+      meta.setAttribute('content', state.theme === 'light' ? '#ffffff' : '#08090c')
     }
   }, [state.theme])
 

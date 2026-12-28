@@ -175,7 +175,7 @@ export function SourceEditor({ files, onChange, onSave, saving }: Props) {
                 minimap: { enabled: false },
                 wordWrap: 'on',
                 fontSize: 12,
-                fontFamily: 'JetBrains Mono, monospace',
+                fontFamily: 'Inter, sans-serif',
                 padding: { top: 12, bottom: 12 },
               }}
             />

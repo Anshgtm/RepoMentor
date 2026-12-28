@@ -671,13 +671,37 @@ class RagEngine:
                 if len(extracted) > 40:
                     what_is = extracted
 
-        # Optional LLM polish for ultra-simple plain English if an LLM key or local Ollama is available
-        llm_headline = try_call_llm(
-            f"Rewrite this project summary in 2 very simple, friendly sentences for a complete beginner (no jargon):\nProject: {display_name}\nContext: {what_is}\nTechnologies: {', '.join(analysis.get('technologies') or [])}",
-            system_prompt="You explain software in the simplest possible everyday English. Return only 2 short sentences."
+        # Full 8-part guided synthesis powered by Groq LLM when configured
+        llm_guide_raw = try_call_llm(
+            f"""Create a beginner-friendly 8-part repository guide for "{display_name}" grounded strictly in the provided repository structure and code.
+Technologies: {', '.join(analysis.get('technologies') or [])}
+Entry points: {', '.join(analysis.get('entry_points') or [])}
+Manifests: {', '.join(analysis.get('dependency_manifests') or [])}
+Files sample: {', '.join([c.metadata.get('file_path', '') for c in self.chunks[:40]])}
+Context summary: {what_is}
+
+Return ONLY valid JSON with keys:
+what_is_this_project, problem_it_solves, who_is_it_for, technologies_used ([{{name, reason}}]), main_features ([str]), folder_explanations ([{{path, responsibility}}]), how_parts_work_together ([{{step, title, explanation}}]), how_to_run_locally ([{{step, command, explanation}}]).""",
+            system_prompt="You explain software in clear, simple everyday English using ONLY facts present in the repository. Return valid JSON only."
         )
-        if llm_headline and 20 < len(llm_headline.strip()) < 500:
-            what_is = llm_headline.strip()
+        llm_guide: Dict[str, Any] = {}
+        if llm_guide_raw:
+            try:
+                _cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", llm_guide_raw.strip(), flags=re.IGNORECASE)
+                _m = re.search(r"\{[\s\S]*\}", _cleaned)
+                if _m:
+                    _parsed = json.loads(_m.group(0))
+                    if isinstance(_parsed, dict):
+                        llm_guide = _parsed
+            except Exception:
+                llm_guide = {}
+
+        if isinstance(llm_guide.get("what_is_this_project"), str) and len(llm_guide["what_is_this_project"].strip()) > 20:
+            what_is = llm_guide["what_is_this_project"].strip()
+        if isinstance(llm_guide.get("problem_it_solves"), str) and len(llm_guide["problem_it_solves"].strip()) > 15:
+            overview.setdefault("problem_it_solves", {})["content"] = llm_guide["problem_it_solves"].strip()
+        if isinstance(llm_guide.get("who_is_it_for"), str) and len(llm_guide["who_is_it_for"].strip()) > 15:
+            overview.setdefault("target_users", {})["content"] = llm_guide["who_is_it_for"].strip()
 
         # 2. What problem does it solve?
         problem = overview.get("problem_it_solves", {}).get("content") or "It eliminates manual busywork, simplifies complex developer workflows, and provides an organized system for managing tasks without confusion."

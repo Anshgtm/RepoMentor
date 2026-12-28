@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
-  Clipboard,
   Copy,
   ExternalLink,
   File,
@@ -24,20 +23,16 @@ import { useAppState } from '../../state/AppState'
 function iconFor(name: string) {
   const extension = name.split('.').pop()?.toLowerCase()
   if (['ts', 'tsx', 'js', 'jsx'].includes(extension || ''))
-    return <FileCode2 size={14} className="text-amber-400" />
+    return <FileCode2 size={14} style={{ color: 'var(--gd-ochre)', flexShrink: 0 }} />
   if (['py'].includes(extension || ''))
-    return <FileCode2 size={14} className="text-blue-400" />
+    return <FileCode2 size={14} style={{ color: 'var(--gd-teal)', flexShrink: 0 }} />
   if (['json', 'yml', 'yaml', 'toml'].includes(extension || ''))
-    return <FileCode2 size={14} className="text-emerald-400" />
+    return <FileCode2 size={14} style={{ color: 'var(--gd-teal)', flexShrink: 0 }} />
   if (['css', 'html'].includes(extension || ''))
-    return <FileCode2 size={14} className="text-pink-400" />
+    return <FileCode2 size={14} style={{ color: 'var(--gd-coral)', flexShrink: 0 }} />
   if (['md'].includes(extension || ''))
-    return <FileTextIcon size={14} className="text-indigo-400" />
-  return <File size={14} className="text-zinc-400" />
-}
-
-function FileTextIcon({ size, className }: { size: number; className?: string }) {
-  return <File size={size} className={className} />
+    return <File size={14} style={{ color: 'var(--gd-muted)', flexShrink: 0 }} />
+  return <File size={14} style={{ color: 'var(--gd-muted)', flexShrink: 0 }} />
 }
 
 function languageFor(name: string) {
@@ -112,46 +107,44 @@ export function GithubExplorer({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div className="rounded-lg border border-white/10 bg-[#0f1118] overflow-hidden my-6 shadow-sm">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b border-white/[0.08] bg-[#12141e] gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-[3px] bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+    <div className="gd-explorer-shell">
+      <div className="gd-explorer-head">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="gd-explorer-icon">
             <Code2 size={15} />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-white tracking-tight">Repository Code Browser</h2>
-            <p className="text-[11px] text-zinc-400">Explore file structure, read source, and inspect dependencies</p>
+            <h2 style={{ fontSize: 13.5, fontWeight: 820, color: 'var(--gd-ink)' }}>
+              Repository Code Browser
+            </h2>
+            <p style={{ fontSize: 11, color: 'var(--gd-muted)', marginTop: 1 }}>
+              Explore file structure, read source, and inspect dependencies
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[3px] bg-white/[0.04] border border-white/[0.08] text-xs font-mono text-zinc-300">
-            <GitBranch size={13} className="text-emerald-400" />
-            <span>{root.data?.branch || 'main'} branch</span>
-          </span>
-        </div>
+        <span className="gd-repo-pill">
+          <GitBranch size={12} style={{ color: 'var(--gd-teal)' }} />
+          <span>{root.data?.branch || 'main'} branch</span>
+        </span>
       </div>
 
-      {/* Main Split Body: Sidebar + Viewer */}
-      <div className="grid grid-cols-1 md:grid-cols-12 min-h-[500px]">
-        {/* Left: Tree Sidebar (4 cols) */}
-        <aside className="md:col-span-4 border-b md:border-b-0 md:border-r border-white/[0.08] bg-[#0c0d14] flex flex-col">
-          {/* Search Box */}
-          <div className="p-3 border-b border-white/[0.06]">
-            <div className="relative">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+      <div className="gd-explorer-body">
+        <aside className="gd-explorer-tree-col">
+          <div className="gd-explorer-search-wrap">
+            <div className="gd-explorer-search-box">
+              <Search />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter files in repository..."
-                className="w-full bg-[#131520] border border-white/10 focus:border-emerald-500/40 focus:outline-none rounded-[4px] pl-8 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 font-sans"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"
+                  style={{ border: 0, background: 'transparent', padding: 0, color: 'var(--gd-muted)' }}
+                  aria-label="Clear file filter"
                 >
                   <X size={12} />
                 </button>
@@ -159,15 +152,14 @@ export function GithubExplorer({ workspaceId }: { workspaceId: string }) {
             </div>
           </div>
 
-          {/* Directory Tree */}
-          <div className="flex-1 overflow-y-auto p-2 space-y-0.5 max-h-[520px]">
+          <div className="gd-explorer-tree-scroll">
             {root.isLoading ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-2 text-zinc-500 text-xs font-mono">
-                <LoaderCircle size={16} className="animate-spin text-emerald-400" />
+              <div style={{ padding: '40px 12px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, color: 'var(--gd-muted)', fontSize: 12 }}>
+                <LoaderCircle size={16} className="animate-spin" style={{ color: 'var(--gd-teal)' }} />
                 <span>Loading repository tree...</span>
               </div>
             ) : root.isError ? (
-              <div className="p-4 text-xs font-mono text-red-400 text-center">
+              <div style={{ padding: 16, fontSize: 12, color: 'var(--gd-coral)', textAlign: 'center' }}>
                 {rootError}
               </div>
             ) : (
@@ -185,38 +177,41 @@ export function GithubExplorer({ workspaceId }: { workspaceId: string }) {
           </div>
         </aside>
 
-        {/* Right: Code Viewer (8 cols) */}
-        <div className="md:col-span-8 flex flex-col bg-[#10121a]">
+        <div className="gd-explorer-viewer">
           {selectedPath && file ? (
             <>
-              {/* Toolbar */}
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.08] bg-[#141622] gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-mono text-zinc-300 truncate">
+              <div className="gd-explorer-toolbar">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {selectedPath.split('/').map((part, index, parts) => (
-                    <span key={`${part}-${index}`} className="flex items-center gap-1">
-                      <span className={index === parts.length - 1 ? 'text-white font-semibold' : 'text-zinc-400'}>
+                    <span key={`${part}-${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <span
+                        style={{
+                          fontWeight: index === parts.length - 1 ? 800 : 560,
+                          color: index === parts.length - 1 ? 'var(--gd-ink)' : 'var(--gd-muted)',
+                        }}
+                      >
                         {part}
                       </span>
-                      {index < parts.length - 1 && <span className="text-zinc-600">/</span>}
+                      {index < parts.length - 1 && <span style={{ color: 'var(--gd-muted)', opacity: 0.6 }}>/</span>}
                     </span>
                   ))}
                 </div>
 
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <span className="px-2 py-0.5 rounded-[2px] bg-white/[0.05] border border-white/10 text-[10px] font-mono text-emerald-300 uppercase">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                  <span className="gd-code-chip" style={{ textTransform: 'uppercase', fontSize: 10, fontWeight: 780, color: 'var(--gd-teal)' }}>
                     {languageFor(selectedPath)}
                   </span>
-                  <span className="text-[10px] font-mono text-zinc-500">
+                  <span style={{ fontSize: 10.5, color: 'var(--gd-muted)' }}>
                     {formatBytes(file.size)}
                   </span>
 
                   <button
                     type="button"
                     onClick={handleCopyCode}
-                    className="p-1.5 rounded-[3px] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 hover:text-white transition-colors border border-white/[0.06]"
+                    className="gd-explorer-tool-btn"
                     title="Copy code"
                   >
-                    {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                    {copied ? <Check size={13} style={{ color: 'var(--gd-teal)' }} /> : <Copy size={13} />}
                   </button>
 
                   {file.html_url && (
@@ -224,7 +219,7 @@ export function GithubExplorer({ workspaceId }: { workspaceId: string }) {
                       href={file.html_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="p-1.5 rounded-[3px] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 hover:text-white transition-colors border border-white/[0.06]"
+                      className="gd-explorer-tool-btn"
                       title="Open on GitHub"
                     >
                       <ExternalLink size={13} />
@@ -234,7 +229,7 @@ export function GithubExplorer({ workspaceId }: { workspaceId: string }) {
                   <button
                     type="button"
                     onClick={() => setSelectedPath(null)}
-                    className="p-1.5 rounded-[3px] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 hover:text-white transition-colors border border-white/[0.06]"
+                    className="gd-explorer-tool-btn"
                     title="Close preview"
                   >
                     <X size={13} />
@@ -242,8 +237,7 @@ export function GithubExplorer({ workspaceId }: { workspaceId: string }) {
                 </div>
               </div>
 
-              {/* Editor */}
-              <div className="flex-1 min-h-[460px]">
+              <div style={{ flex: 1, minHeight: 460 }}>
                 {file.status === 'ready' ? (
                   <Editor
                     height="460px"
@@ -256,30 +250,30 @@ export function GithubExplorer({ workspaceId }: { workspaceId: string }) {
                       minimap: { enabled: false },
                       wordWrap: 'on',
                       fontSize: 12,
-                      fontFamily: 'JetBrains Mono, monospace',
+                      fontFamily: 'Inter, sans-serif',
                       padding: { top: 14, bottom: 14 },
                       renderLineHighlight: 'all',
                     }}
                   />
                 ) : (
-                  <div className="py-20 text-center text-xs font-mono text-zinc-400">
+                  <div style={{ padding: '72px 24px', textAlign: 'center', fontSize: 12, color: 'var(--gd-muted)' }}>
                     {file.message || 'This file cannot be previewed.'}
                   </div>
                 )}
               </div>
             </>
           ) : selectedPath && selectedFile.isLoading ? (
-            <div className="flex-1 flex flex-col items-center justify-center gap-2 py-24 text-zinc-400 text-xs font-mono">
-              <LoaderCircle size={18} className="animate-spin text-emerald-400" />
-              <span>Fetching file content from GitHub...</span>
+            <div className="gd-explorer-empty">
+              <LoaderCircle size={18} className="animate-spin" style={{ color: 'var(--gd-teal)' }} />
+              <span style={{ fontSize: 12 }}>Fetching file content from GitHub...</span>
             </div>
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-              <div className="w-12 h-12 rounded-lg bg-white/[0.03] border border-white/[0.08] flex items-center justify-center text-zinc-500">
-                <Code2 size={24} />
+            <div className="gd-explorer-empty">
+              <div className="gd-explorer-icon" style={{ inlineSize: 44, blockSize: 44, borderRadius: 14 }}>
+                <Code2 size={22} />
               </div>
-              <h3 className="text-sm font-semibold text-white">Select a file to inspect</h3>
-              <p className="text-xs text-zinc-400 max-w-sm leading-relaxed">
+              <h3 style={{ fontSize: 14, fontWeight: 800, color: 'var(--gd-ink)' }}>Select a file to inspect</h3>
+              <p style={{ fontSize: 12, maxWidth: 340, lineHeight: 1.55 }}>
                 Choose any file from the repository tree on the left to inspect its syntax-highlighted source code, routes, or imports.
               </p>
             </div>
@@ -325,11 +319,15 @@ function Tree({
     .filter((entry) => !search || entry.path.toLowerCase().includes(search.toLowerCase()))
 
   if (visible.length === 0) {
-    return <div className="py-4 text-center text-[11px] font-mono text-zinc-500">No matching files found.</div>
+    return (
+      <div style={{ padding: '14px 8px', textAlign: 'center', fontSize: 11.5, color: 'var(--gd-muted)' }}>
+        No matching files found.
+      </div>
+    )
   }
 
   return (
-    <div className="space-y-0.5">
+    <div style={{ display: 'grid', gap: 2 }}>
       {visible.map((entry) => (
         <TreeItem
           key={entry.path}
@@ -376,49 +374,42 @@ function TreeItem({
       <button
         type="button"
         onClick={() => (isFolder ? onToggle(entry.path) : onSelect(entry.path))}
-        style={{ paddingLeft: `${0.5 + depth * 0.85}rem` }}
-        className={`w-full flex items-center gap-1.5 py-1 px-2 rounded-[3px] text-xs font-mono text-left transition-colors cursor-pointer select-none ${
-          isSelected
-            ? 'bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/30'
-            : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-        }`}
+        data-selected={isSelected}
+        className="gd-tree-row"
+        style={{ paddingLeft: `${8 + depth * 13}px` }}
       >
         {isFolder ? (
-          <span className="text-zinc-500">
+          <span style={{ color: 'var(--gd-muted)', display: 'inline-flex' }}>
             {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </span>
         ) : (
-          <span className="w-3" />
+          <span style={{ width: 13, flexShrink: 0 }} />
         )}
 
         {isFolder ? (
           open ? (
-            <FolderOpen size={14} className="text-amber-400 flex-shrink-0" />
+            <FolderOpen size={14} style={{ color: 'var(--gd-ochre)', flexShrink: 0 }} />
           ) : (
-            <Folder size={14} className="text-amber-400 flex-shrink-0" />
+            <Folder size={14} style={{ color: 'var(--gd-ochre)', flexShrink: 0 }} />
           )
         ) : (
           iconFor(entry.name)
         )}
 
-        <span className="truncate">{entry.name}</span>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {entry.name}
+        </span>
       </button>
 
       {isFolder && open && (
         <div>
           {directory.isLoading ? (
-            <div
-              style={{ paddingLeft: `${1.2 + depth * 0.85}rem` }}
-              className="py-1 text-[11px] font-mono text-zinc-500 flex items-center gap-1.5"
-            >
-              <LoaderCircle size={11} className="animate-spin text-emerald-400" />
+            <div style={{ paddingLeft: `${20 + depth * 13}px`, paddingBlock: 4, fontSize: 11, color: 'var(--gd-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <LoaderCircle size={11} className="animate-spin" style={{ color: 'var(--gd-teal)' }} />
               <span>Loading folder...</span>
             </div>
           ) : directory.isError ? (
-            <div
-              style={{ paddingLeft: `${1.2 + depth * 0.85}rem` }}
-              className="py-1 text-[11px] font-mono text-red-400"
-            >
+            <div style={{ paddingLeft: `${20 + depth * 13}px`, paddingBlock: 4, fontSize: 11, color: 'var(--gd-coral)' }}>
               Unable to load folder.
             </div>
           ) : (

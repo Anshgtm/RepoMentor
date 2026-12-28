@@ -1,57 +1,139 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ArrowLeft,
   ArrowUp,
+  Bell,
   BookOpen,
+  Calendar,
   Check,
+  ChevronDown,
+  Code2,
+  Database,
   FolderTree,
+  GitBranch,
+  Github,
   Globe,
-  MessageSquare,
+  HelpCircle,
+  Home,
+  LayoutGrid,
+  MessageCircle,
+  Moon,
+  PanelLeft,
   PlayCircle,
   Plus,
   RefreshCw,
   Route,
+  Server,
   Sparkles,
+  SquarePen,
+  Sun,
   Target,
   Users,
   Wrench,
   X,
+  Zap,
 } from 'lucide-react'
 import { api } from '../../lib/api'
-import { ThemeToggle } from '../layout/ThemeToggle'
+import { useAppState } from '../../state/AppState'
 import type { RagAnswer, RagSummary, Workspace } from '../../types/api'
 import { ChatTurn, ThinkingBubble, type ChatMessageItem } from './ChatTurn'
 
-const SUGGESTED_QUESTIONS = [
-  'Explain this project in simple terms',
-  'Where does execution start?',
-  'How does authentication and login work?',
-  'What database or storage is used?',
-  'Explain the folder structure and file roles',
-  'How can I run and test this locally?',
-]
+const HISTORY_KEY = 'repomentor-ai-chat-history'
+
+type SavedThread = {
+  id: string
+  title: string
+  workspaceId: string
+  messages: ChatMessageItem[]
+  updatedAt: number
+}
+
+function loadSavedThreads(): SavedThread[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.slice(0, 12) : []
+  } catch {
+    return []
+  }
+}
+
+function persistThreads(threads: SavedThread[]) {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(threads.slice(0, 12)))
+  } catch {}
+}
+
+function NotionMascot() {
+  return (
+    <div className="rm-nt-avatar" aria-hidden="true">
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+        {/* Clean minimalist spectacles + brows + mustache avatar matching Notion AI character feel */}
+        <path
+          d="M12.5 11.5c1.6-1.2 3.2-1.2 4.6-.4M19.2 11.1c1.5-.8 3.1-.8 4.6.4"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <circle cx="14.2" cy="15.8" r="1.45" fill="currentColor" />
+        <circle cx="21.8" cy="15.8" r="1.45" fill="currentColor" />
+        <path
+          d="M18 16.5c-.6 1.5-.9 2.9-.2 3.6"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+        />
+        <path
+          d="M10.4 23.1c2.5.4 5.1-.5 7.6-2.4 2.5 1.9 5.1 2.8 7.6 2.4-1.3 2.7-4.5 3.6-7.6 1.3-3.1 2.3-6.3 1.4-7.6-1.3Z"
+          fill="currentColor"
+          fillOpacity="0.16"
+          stroke="currentColor"
+          strokeWidth="1.45"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </div>
+  )
+}
 
 export function RagAssistant({
   workspace,
+  workspaces = [],
+  onSelectWorkspace,
   fileCount,
   fullPage = false,
+  backTo,
+  initialQuery,
+  onAddRepo,
 }: {
   workspace: Workspace
+  workspaces?: Workspace[]
+  onSelectWorkspace?: (workspaceId: string) => void
   fileCount?: number
   fullPage?: boolean
+  backTo?: string
+  backLabel?: string
+  repoSwitcher?: React.ReactNode
+  initialQuery?: string
+  onAddRepo?: () => void
 }) {
+  const { state, dispatch } = useAppState()
   const effectiveFileCount = fileCount ?? workspace.source_file_count ?? 0
 
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarSearch, setSidebarSearch] = useState('')
   const [mode, setMode] = useState<'qa' | 'summary'>('qa')
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [pendingQuery, setPendingQuery] = useState<string | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(false)
   const [messages, setMessages] = useState<ChatMessageItem[]>([])
+  const [threadId, setThreadId] = useState<string>(() => `chat-${Date.now()}`)
+  const [savedThreads, setSavedThreads] = useState<SavedThread[]>(loadSavedThreads)
   const [summary, setSummary] = useState<RagSummary | null>(null)
   const [showUrlPopover, setShowUrlPopover] = useState(false)
-  const [showQuickPrompts, setShowQuickPrompts] = useState(false)
+  const [showBanner, setShowBanner] = useState(true)
+  const [askMode, setAskMode] = useState<'Always ask' | 'All sources' | 'Repo only'>('Always ask')
   const [webUrl, setWebUrl] = useState('')
   const [loadingWebUrl, setLoadingWebUrl] = useState(false)
   const [loadedUrls, setLoadedUrls] = useState<string[]>([])
@@ -59,42 +141,36 @@ export function RagAssistant({
 
   const bottomAnchorRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const stickToBottomRef = useRef(true)
-
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
-    if (!stickToBottomRef.current) return
-    if (fullPage) {
-      window.scrollTo({
-        top: document.documentElement.scrollHeight,
-        behavior,
-      })
-    } else {
-      bottomAnchorRef.current?.scrollIntoView({ behavior, block: 'end' })
-    }
-  }, [fullPage])
+  const didRunInitialQuery = useRef(false)
 
   useEffect(() => {
-    if (!fullPage) return
-
-    const onScroll = () => {
-      const distanceFromBottom =
-        document.documentElement.scrollHeight - window.scrollY - window.innerHeight
-      stickToBottomRef.current = distanceFromBottom < 120
-    }
-
-    const onWheel = (e: WheelEvent) => {
-      if (e.deltaY < 0) {
-        stickToBottomRef.current = false
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSidebarOpen(true)
+        setTimeout(() => searchRef.current?.focus(), 40)
       }
     }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('wheel', onWheel, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('wheel', onWheel)
-    }
-  }, [fullPage])
+  const scrollToBottom = useCallback(
+    (behavior: ScrollBehavior = 'smooth') => {
+      if (!stickToBottomRef.current) return
+      if (fullPage) {
+        window.scrollTo({
+          top: document.documentElement.scrollHeight,
+          behavior,
+        })
+      } else {
+        bottomAnchorRef.current?.scrollIntoView({ behavior, block: 'end' })
+      }
+    },
+    [fullPage]
+  )
 
   useEffect(() => {
     if (loading || messages.length > 0) {
@@ -106,17 +182,58 @@ export function RagAssistant({
     const el = textareaRef.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+    el.style.height = `${Math.min(el.scrollHeight, 170)}px`
   }, [query])
+
+  const saveThread = useCallback(
+    (nextMessages: ChatMessageItem[], activeThreadId: string) => {
+      if (nextMessages.length === 0) return
+      const firstTitle = nextMessages[0].query.slice(0, 46)
+      setSavedThreads((prev) => {
+        const filtered = prev.filter((t) => t.id !== activeThreadId)
+        const updated: SavedThread[] = [
+          {
+            id: activeThreadId,
+            title: firstTitle,
+            workspaceId: workspace.id,
+            messages: nextMessages.map((m) => ({ ...m, shouldStream: false })),
+            updatedAt: Date.now(),
+          },
+          ...filtered,
+        ].slice(0, 12)
+        persistThreads(updated)
+        return updated
+      })
+    },
+    [workspace.id]
+  )
+
+  const handleNewChat = () => {
+    setMode('qa')
+    setMessages([])
+    setQuery('')
+    setThreadId(`chat-${Date.now()}`)
+    setShowUrlPopover(false)
+    setTimeout(() => textareaRef.current?.focus(), 40)
+  }
+
+  const handleOpenThread = (thread: SavedThread) => {
+    setMode('qa')
+    setThreadId(thread.id)
+    setMessages(thread.messages.map((m) => ({ ...m, shouldStream: false })))
+    if (thread.workspaceId && thread.workspaceId !== workspace.id) {
+      onSelectWorkspace?.(thread.workspaceId)
+    }
+  }
 
   const handleAsk = async (questionText?: string) => {
     const q = (questionText || query).trim()
     if (!q || loading) return
 
+    setMode('qa')
     stickToBottomRef.current = true
     setLoading(true)
     setPendingQuery(q)
-    setShowQuickPrompts(false)
     setShowUrlPopover(false)
     if (!questionText) setQuery('')
 
@@ -140,7 +257,11 @@ export function RagAssistant({
         shouldStream: true,
         timestamp: Date.now(),
       }
-      setMessages((prev) => [...prev, newItem])
+      setMessages((prev) => {
+        const next = [...prev, newItem]
+        saveThread(next, threadId)
+        return next
+      })
     } catch (err: any) {
       console.error(err)
       const thoughtSeconds = Math.max(0.4, (performance.now() - startedAt) / 1000)
@@ -149,8 +270,8 @@ export function RagAssistant({
       const errorMessage = serverDetail
         ? `Unable to answer right now: ${serverDetail}`
         : status
-          ? `RAG request failed with HTTP ${status}. Please try again.`
-          : 'Unable to reach the RepoMentor RAG backend. Please try again in a moment.'
+        ? `RAG request failed with HTTP ${status}. Please try again.`
+        : 'Unable to reach the RepoMentor RAG backend. Please try again in a moment.'
       const errorItem: ChatMessageItem = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         query: q,
@@ -172,6 +293,16 @@ export function RagAssistant({
     }
   }
 
+  const handleAskRef = useRef(handleAsk)
+  handleAskRef.current = handleAsk
+
+  useEffect(() => {
+    if (initialQuery && !didRunInitialQuery.current) {
+      didRunInitialQuery.current = true
+      handleAskRef.current(initialQuery)
+    }
+  }, [initialQuery])
+
   const handleStreamComplete = useCallback((id: string) => {
     setMessages((prev) =>
       prev.map((m) => (m.id === id ? { ...m, shouldStream: false } : m))
@@ -179,6 +310,8 @@ export function RagAssistant({
   }, [])
 
   const handleGenerateSummary = async () => {
+    setMode('summary')
+    if (summary) return
     setSummaryLoading(true)
     try {
       const res = await api.get<RagSummary>(
@@ -191,7 +324,6 @@ export function RagAssistant({
         }
       )
       setSummary(res.data)
-      setMode('summary')
     } catch (err) {
       console.error(err)
     } finally {
@@ -214,7 +346,7 @@ export function RagAssistant({
       )
       if (res.data.status === 'success') {
         setLoadedUrls((prev) => (prev.includes(target) ? prev : [...prev, target]))
-        setUrlStatus(`Added "${res.data.title || target}" (${res.data.chunks_added || 1} chunks)`)
+        setUrlStatus(`Added "${res.data.title || target}"`)
         setWebUrl('')
       } else {
         setUrlStatus(`Loaded ${target}`)
@@ -226,471 +358,732 @@ export function RagAssistant({
     }
   }
 
-  return (
-    <div className="flex-1 flex flex-col bg-[#08090b]">
-      {/* Sticky Slim Top Bar */}
-      <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 border-b border-white/[0.07] bg-[#0b0c10]/95 backdrop-blur-md flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <Link
-            to={`/workspace/${workspace.id}`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-[#14151a] hover:bg-white/[0.07] text-xs font-medium text-zinc-200 hover:text-white transition-colors shrink-0"
-          >
-            <ArrowLeft size={13} />
-            <span className="hidden sm:inline">Dashboard</span>
-          </Link>
+  const filteredThreads = useMemo(() => {
+    const q = sidebarSearch.trim().toLowerCase()
+    if (!q) return savedThreads
+    return savedThreads.filter((t) => t.title.toLowerCase().includes(q))
+  }, [savedThreads, sidebarSearch])
 
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-            <span className="text-sm font-semibold text-white truncate">
-              {workspace.repository_name}
+  const cycleAskMode = () => {
+    setAskMode((prev) =>
+      prev === 'Always ask' ? 'All sources' : prev === 'All sources' ? 'Repo only' : 'Always ask'
+    )
+  }
+
+  const displayAccount = state.githubUser?.username
+    ? `@${state.githubUser.username}`
+    : state.authEmail
+    ? `${state.authEmail.split('@')[0]}'s Space`
+    : 'Local Workspace'
+
+  const renderStackedComposer = (isHome: boolean) => (
+    <div className="w-full space-y-2.5">
+      {showUrlPopover && (
+        <div className="rm-nt-popover rm-step-enter space-y-2 text-left">
+          <div className="flex items-center justify-between text-xs">
+            <span style={{ color: 'var(--nt-muted)', fontWeight: 500 }}>
+              Add external docs URL to sources
             </span>
-            {effectiveFileCount > 0 && (
-              <span className="hidden md:inline text-[11px] font-mono text-zinc-500">
-                · {effectiveFileCount} files
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#121318] border border-white/[0.08]">
             <button
               type="button"
-              onClick={() => setMode('qa')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                mode === 'qa'
-                  ? 'bg-white/[0.1] text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
+              onClick={() => setShowUrlPopover(false)}
+              className="rm-nt-icon-btn"
+              style={{ width: 22, height: 22 }}
+              aria-label="Close docs URL panel"
             >
-              <MessageSquare size={12} />
-              <span>Chat</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setMode('summary')
-                if (!summary) handleGenerateSummary()
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                mode === 'summary'
-                  ? 'bg-white/[0.1] text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <BookOpen size={12} />
-              <span>{summaryLoading ? 'Generating...' : 'Guide'}</span>
+              <X size={13} />
             </button>
           </div>
-
-          {mode === 'qa' && messages.length > 0 && (
+          <form onSubmit={handleLoadUrl} className="flex gap-2">
+            <input
+              type="url"
+              value={webUrl}
+              onChange={(e) => setWebUrl(e.target.value)}
+              placeholder="https://docs.example.com/..."
+              className="rm-nt-input flex-1"
+            />
             <button
-              type="button"
-              onClick={() => {
-                setMessages([])
-                setShowQuickPrompts(false)
+              type="submit"
+              disabled={loadingWebUrl || !webUrl.trim()}
+              className="rm-nt-prompt-btn"
+              style={{
+                background: 'var(--nt-send-bg)',
+                color: 'var(--nt-send-ink)',
+                padding: '6px 12px',
               }}
-              title="New chat"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-[#14151a] hover:bg-white/[0.07] text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
             >
-              <Plus size={13} />
-              <span className="hidden sm:inline">New chat</span>
+              {loadingWebUrl ? 'Adding...' : 'Add'}
             </button>
+          </form>
+          {urlStatus && <div className="text-[11.5px] text-emerald-500">{urlStatus}</div>}
+          {loadedUrls.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {loadedUrls.map((u, idx) => (
+                <span
+                  key={idx}
+                  className="text-[11px] px-2 py-0.5 rounded-full truncate max-w-xs"
+                  style={{ background: 'var(--nt-hover)', color: 'var(--nt-ink)' }}
+                >
+                  {u}
+                </span>
+              ))}
+            </div>
           )}
-
-          <ThemeToggle />
         </div>
-      </header>
+      )}
 
-      {/* Mode 1: Full-Page ChatGPT / Claude Conversation */}
-      {mode === 'qa' && (
-        <div className="flex-1 flex flex-col">
-          {/* Natural-Scrolling Message Thread */}
-          <div className="flex-1 px-4 sm:px-6 flex flex-col">
-            {messages.length === 0 && !loading ? (
-              <div className="flex-1 flex flex-col items-center justify-center py-12">
-                <div className="w-full max-w-2xl space-y-7">
-                  <div className="text-center space-y-3 rm-msg-enter">
-                    <div className="mx-auto w-11 h-11 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-center text-emerald-400">
-                      <Sparkles size={20} />
-                    </div>
-                    <h1 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">
-                      What would you like to understand?
-                    </h1>
-                    <p className="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
-                      Ask about files, routes, auth, or architecture in{' '}
-                      <span className="font-mono text-zinc-200">{workspace.repository_name}</span>.
-                    </p>
-                  </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          handleAsk()
+        }}
+        className="rm-nt-stack-wrap"
+        data-has-banner={isHome && showBanner}
+      >
+        <div className="rm-nt-prompt-box">
+          <textarea
+            ref={textareaRef}
+            rows={isHome ? 2 : 1}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                handleAsk()
+              }
+            }}
+            placeholder={`Ask RepoMentor AI about ${workspace.repository_name}`}
+            className="rm-nt-textarea"
+          />
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {SUGGESTED_QUESTIONS.map((suggestion, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => handleAsk(suggestion)}
-                        style={{ animationDelay: `${i * 40}ms` }}
-                        className="rm-msg-enter text-left px-4 py-3 rounded-xl border border-white/[0.08] bg-[#121318] hover:bg-[#181a21] hover:border-emerald-500/35 text-xs sm:text-[13px] text-zinc-300 hover:text-white transition-all cursor-pointer flex items-center justify-between gap-2 group"
-                      >
-                        <span className="leading-snug">{suggestion}</span>
-                        <ArrowUp
-                          size={13}
-                          className="rotate-45 text-zinc-600 group-hover:text-emerald-400 transition-colors shrink-0"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="max-w-3xl mx-auto w-full py-8 space-y-8">
-                {messages.map((item) => (
-                  <ChatTurn
-                    key={item.id}
-                    item={item}
-                    repoName={workspace.repository_name}
-                    fileCount={effectiveFileCount}
-                    loadedUrlsCount={loadedUrls.length}
-                    onRegenerate={(q) => handleAsk(q)}
-                    onStreamUpdate={() => scrollToBottom('auto')}
-                    onStreamComplete={handleStreamComplete}
-                  />
-                ))}
-
-                {loading && pendingQuery && (
-                  <ThinkingBubble
-                    query={pendingQuery}
-                    repoName={workspace.repository_name}
-                    fileCount={effectiveFileCount}
-                  />
-                )}
-
-                <div ref={bottomAnchorRef} className="h-2" />
-              </div>
-            )}
-          </div>
-
-          {/* Sticky Bottom Composer */}
-          <div className="sticky bottom-0 z-30 px-4 sm:px-6 pb-4 pt-3 bg-gradient-to-t from-[#08090b] via-[#08090b] to-transparent">
-            <div className="max-w-3xl mx-auto space-y-2">
-              {showUrlPopover && (
-                <div className="rm-step-enter rounded-xl border border-white/[0.1] bg-[#121318] p-3 space-y-2 shadow-lg">
-                  <div className="flex items-center justify-between text-xs text-zinc-300">
-                    <span className="font-mono text-[11px] text-zinc-400">
-                      Include external docs URL in RAG context
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowUrlPopover(false)}
-                      className="text-zinc-500 hover:text-white cursor-pointer"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                  <form onSubmit={handleLoadUrl} className="flex gap-2">
-                    <input
-                      type="url"
-                      value={webUrl}
-                      onChange={(e) => setWebUrl(e.target.value)}
-                      placeholder="https://docs.example.com/..."
-                      className="flex-1 rounded-lg border border-white/[0.08] bg-[#0b0c10] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/50 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={loadingWebUrl || !webUrl.trim()}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black text-xs font-semibold transition-colors cursor-pointer shrink-0"
-                    >
-                      {loadingWebUrl ? 'Adding...' : 'Add'}
-                    </button>
-                  </form>
-                  {urlStatus && (
-                    <div className="text-[11px] font-mono text-emerald-400">{urlStatus}</div>
-                  )}
-                  {loadedUrls.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {loadedUrls.map((u, idx) => (
-                        <span
-                          key={idx}
-                          className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[10.5px] font-mono truncate max-w-xs"
-                        >
-                          {u}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {showQuickPrompts && messages.length > 0 && (
-                <div className="rm-step-enter flex flex-wrap gap-1.5">
-                  {SUGGESTED_QUESTIONS.map((suggestion, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => handleAsk(suggestion)}
-                      className="px-2.5 py-1 rounded-lg border border-white/[0.08] bg-[#121318] hover:border-emerald-500/35 hover:text-white text-[11px] text-zinc-300 transition-colors cursor-pointer"
-                    >
-                      {suggestion}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  handleAsk()
-                }}
-                className="rounded-2xl border border-white/[0.1] bg-[#121318] focus-within:border-emerald-500/50 shadow-[0_8px_30px_rgba(0,0,0,0.45)] px-3.5 py-2.5 space-y-2 transition-colors"
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="rm-nt-icon-btn"
+                style={{ width: 26, height: 26 }}
+                onClick={() => setShowUrlPopover((v) => !v)}
+                title="Add docs URL"
+                aria-label="Add docs URL"
               >
-                <textarea
-                  ref={textareaRef}
-                  rows={1}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault()
-                      handleAsk()
-                    }
-                  }}
-                  placeholder={`Message ${workspace.repository_name} Assistant...`}
-                  className="w-full resize-none bg-transparent px-1 py-1 text-[14.5px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none font-sans leading-relaxed"
-                />
+                <Plus size={15} />
+              </button>
+              <button
+                type="button"
+                className="rm-nt-prompt-btn"
+                onClick={cycleAskMode}
+                title="Switch context mode"
+              >
+                <span>{askMode}</span>
+              </button>
+            </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowUrlPopover((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono transition-colors cursor-pointer ${
-                        showUrlPopover || loadedUrls.length > 0
-                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                          : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-200 border border-white/[0.06]'
-                      }`}
-                    >
-                      <Globe size={11} />
-                      <span>
-                        {loadedUrls.length > 0 ? `${loadedUrls.length} Docs` : 'Add Docs'}
-                      </span>
-                    </button>
-
-                    {messages.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowQuickPrompts((v) => !v)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono transition-colors cursor-pointer ${
-                          showQuickPrompts
-                            ? 'bg-white/[0.1] text-white border border-white/[0.15]'
-                            : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-200 border border-white/[0.06]'
-                        }`}
-                      >
-                        <Sparkles size={11} />
-                        <span>Prompts</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={loading || !query.trim()}
-                    className="w-8 h-8 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 disabled:hover:bg-emerald-500 text-black flex items-center justify-center transition-all cursor-pointer shrink-0"
-                    title="Send message"
-                  >
-                    {loading ? (
-                      <RefreshCw size={14} className="animate-spin" />
-                    ) : (
-                      <ArrowUp size={15} strokeWidth={2.5} />
-                    )}
-                  </button>
-                </div>
-              </form>
+            <div className="flex items-center gap-1.5">
+              <span
+                className="rm-nt-prompt-btn"
+                style={{ cursor: 'default', fontSize: 12 }}
+                title="Powered by Groq GPT-OSS 120B"
+              >
+                Auto
+              </span>
+              <button
+                type="submit"
+                disabled={loading || !query.trim()}
+                className="rm-nt-send"
+                title="Send message"
+                aria-label="Send message"
+              >
+                {loading ? (
+                  <RefreshCw size={13} className="animate-spin" />
+                ) : (
+                  <ArrowUp size={14} strokeWidth={2.3} />
+                )}
+              </button>
             </div>
           </div>
         </div>
+
+        {isHome && showBanner && (
+          <div className="rm-nt-banner-strip">
+            <span>Get better answers from your sources</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="rm-nt-app-icon-btn"
+                title="GitHub Repository"
+                onClick={() => onAddRepo?.()}
+              >
+                <Github size={14} style={{ color: 'var(--nt-ink)' }} />
+              </button>
+              <button
+                type="button"
+                className="rm-nt-app-icon-btn"
+                title="Add Web Docs URL"
+                onClick={() => setShowUrlPopover((v) => !v)}
+              >
+                <Globe size={14} style={{ color: '#2563eb' }} />
+              </button>
+              <button
+                type="button"
+                className="rm-nt-app-icon-btn"
+                title="API Routes"
+                onClick={() => handleAsk('How do API routes reach the database?')}
+              >
+                <Route size={14} style={{ color: '#059669' }} />
+              </button>
+              <button
+                type="button"
+                className="rm-nt-app-icon-btn"
+                title="FAISS Vector Index"
+                onClick={() => handleAsk('Explain the folder structure and file roles')}
+              >
+                <Database size={14} style={{ color: '#d97706' }} />
+              </button>
+              <button
+                type="button"
+                className="rm-nt-app-icon-btn"
+                title="Groq LLM (GPT-OSS 120B)"
+                onClick={() => handleGenerateSummary()}
+              >
+                <Zap size={14} style={{ color: '#10b981' }} />
+              </button>
+              <button
+                type="button"
+                className="rm-nt-app-icon-btn"
+                title="Source Architecture"
+                onClick={() => handleAsk('Where does execution start?')}
+              >
+                <Code2 size={14} style={{ color: '#7c3aed' }} />
+              </button>
+              <button
+                type="button"
+                className="rm-nt-app-icon-btn"
+                title="Backend Services"
+                onClick={() => handleAsk('Explain the backend services and entry points')}
+              >
+                <Server size={14} style={{ color: '#ea580c' }} />
+              </button>
+              <button
+                type="button"
+                className="rm-nt-app-icon-btn"
+                title="Repository Branches"
+                onClick={() => onAddRepo?.()}
+              >
+                <GitBranch size={14} style={{ color: '#0284c7' }} />
+              </button>
+              <button
+                type="button"
+                className="rm-nt-app-icon-btn"
+                title="Dismiss banner"
+                aria-label="Dismiss banner"
+                onClick={() => setShowBanner(false)}
+                style={{ marginLeft: 3, color: 'var(--nt-subtle)' }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          </div>
+        )}
+      </form>
+    </div>
+  )
+
+  return (
+    <div className="rm-nt-shell">
+      {/* Left Sidebar matching exact Notion AI layout */}
+      {sidebarOpen && (
+        <aside className="rm-nt-sidebar" aria-label="AI Chat sidebar">
+          {/* Top toolbar */}
+          <div className="flex items-center justify-between px-1 pb-0.5">
+            <button
+              type="button"
+              className="rm-nt-icon-btn"
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+              onClick={() => setSidebarOpen(false)}
+            >
+              <PanelLeft size={16} />
+            </button>
+            <div className="flex items-center gap-0.5">
+              <Link
+                to={backTo || `/my-workspace?repo=${workspace.id}`}
+                className="rm-nt-icon-btn"
+                title="Back to Dashboard"
+                aria-label="Back to Dashboard"
+              >
+                <Bell size={15} />
+                {workspaces.length > 0 && (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-red-500 absolute top-1.5 right-1.5"
+                    aria-hidden="true"
+                  />
+                )}
+              </Link>
+              <button
+                type="button"
+                className="rm-nt-icon-btn"
+                title="New chat"
+                aria-label="New chat"
+                onClick={handleNewChat}
+              >
+                <SquarePen size={15} />
+              </button>
+            </div>
+          </div>
+
+          {/* Search or ask pill */}
+          <div className="rm-nt-search">
+            <input
+              ref={searchRef}
+              type="search"
+              value={sidebarSearch}
+              onChange={(e) => setSidebarSearch(e.target.value)}
+              placeholder="Search or ask"
+              aria-label="Search chats"
+            />
+            <span className="rm-nt-kbd">⌘K</span>
+          </div>
+
+          {/* Home / Chat Pill / Dashboard row */}
+          <div className="rm-nt-seg-row">
+            <Link to="/" className="rm-nt-icon-btn" title="Home" aria-label="Home">
+              <Home size={16} />
+            </Link>
+            <button
+              type="button"
+              className="rm-nt-chat-pill"
+              onClick={() => setMode('qa')}
+            >
+              <MessageCircle size={14} />
+              <span>Chat</span>
+            </button>
+            <Link
+              to={backTo || `/my-workspace?repo=${workspace.id}`}
+              className="rm-nt-icon-btn"
+              title="Dashboard"
+              aria-label="Dashboard"
+            >
+              <Calendar size={15} />
+            </Link>
+          </div>
+
+          {/* New chat */}
+          <button type="button" className="rm-nt-nav-item" onClick={handleNewChat}>
+            <SquarePen size={15} style={{ color: 'var(--nt-muted)' }} />
+            <span>New chat</span>
+          </button>
+
+          {/* Chats List */}
+          <div className="flex-1 overflow-y-auto space-y-3 pr-0.5">
+            <div>
+              <div className="rm-nt-section-label">Chats</div>
+              {filteredThreads.length > 0 ? (
+                filteredThreads.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    data-active={t.id === threadId && messages.length > 0}
+                    className="rm-nt-nav-item"
+                    onClick={() => handleOpenThread(t)}
+                  >
+                    <MessageCircle size={14} style={{ color: 'var(--nt-muted)', flexShrink: 0 }} />
+                    <span className="truncate">{t.title}</span>
+                  </button>
+                ))
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="rm-nt-nav-item"
+                    onClick={() => handleAsk('Explain this project in simple terms')}
+                  >
+                    <MessageCircle size={14} style={{ color: 'var(--nt-muted)', flexShrink: 0 }} />
+                    <span className="truncate">Explain {workspace.repository_name} overview</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-nt-nav-item"
+                    onClick={() => handleAsk('How do API routes reach the database?')}
+                  >
+                    <MessageCircle size={14} style={{ color: 'var(--nt-muted)', flexShrink: 0 }} />
+                    <span className="truncate">Trace API routes &amp; data flow</span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Repositories section (matching Agents slot) */}
+            <div>
+              <div className="rm-nt-section-label">Repositories</div>
+              {workspaces.map((ws) => (
+                <button
+                  key={ws.id}
+                  type="button"
+                  data-active={ws.id === workspace.id}
+                  className="rm-nt-nav-item"
+                  onClick={() => {
+                    setSummary(null)
+                    onSelectWorkspace?.(ws.id)
+                  }}
+                >
+                  <Github size={14} style={{ color: 'var(--nt-muted)', flexShrink: 0 }} />
+                  <span className="truncate">{ws.repository_name}</span>
+                </button>
+              ))}
+              {onAddRepo && (
+                <button type="button" className="rm-nt-nav-item" onClick={onAddRepo}>
+                  <Plus size={14} style={{ color: 'var(--nt-muted)', flexShrink: 0 }} />
+                  <span>Add repository</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom Sidebar Footer */}
+          <div className="pt-2 space-y-2" style={{ borderTop: '1px solid var(--nt-border)' }}>
+            <Link
+              to={backTo || `/my-workspace?repo=${workspace.id}`}
+              className="rm-nt-nav-item"
+              style={{ color: 'var(--nt-muted)', fontSize: 12.5 }}
+            >
+              <LayoutGrid size={14} />
+              <span>Dashboard</span>
+            </Link>
+
+            <button
+              type="button"
+              className="rm-nt-connect-card"
+              onClick={() => setShowUrlPopover((v) => !v)}
+            >
+              <span>Connect sources</span>
+              <span className="flex items-center gap-1">
+                <Github size={13} />
+                <Globe size={13} style={{ color: '#2563eb' }} />
+                <Zap size={13} style={{ color: '#10b981' }} />
+              </span>
+            </button>
+
+            <div className="flex items-center justify-between gap-2 px-1 pt-0.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="w-5 h-5 rounded-md flex items-center justify-center text-[10.5px] font-bold shrink-0"
+                  style={{ background: 'var(--nt-ink)', color: 'var(--nt-bg)' }}
+                >
+                  R
+                </span>
+                <span className="text-[12.5px] font-semibold truncate">{displayAccount}</span>
+                <ChevronDown size={13} style={{ color: 'var(--nt-muted)', flexShrink: 0 }} />
+              </div>
+
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  className="rm-nt-icon-btn"
+                  style={{ width: 24, height: 24 }}
+                  onClick={() =>
+                    dispatch({
+                      type: 'set-theme',
+                      theme: state.theme === 'light' ? 'dark' : 'light',
+                    })
+                  }
+                  title={state.theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+                  aria-label="Toggle theme"
+                >
+                  {state.theme === 'light' ? <Moon size={13} /> : <Sun size={13} />}
+                </button>
+                <button
+                  type="button"
+                  className="rm-nt-icon-btn"
+                  style={{ width: 24, height: 24 }}
+                  onClick={handleGenerateSummary}
+                  title="Open 8-Part Repository Guide"
+                  aria-label="Repository Guide"
+                >
+                  <HelpCircle size={13} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
       )}
 
-      {/* Mode 2: The 8-Part Beginner Repository Guide */}
-      {mode === 'summary' && (
-        <div className="flex-1 px-4 sm:px-6 py-8">
-          <div className="max-w-4xl mx-auto space-y-6">
-            {summaryLoading ? (
-              <div className="p-8 rounded-xl border border-white/[0.08] bg-[#141416] space-y-4 rm-msg-enter">
-                <div className="flex items-center gap-2.5 text-xs font-mono">
-                  <span className="relative inline-flex items-center justify-center w-5 h-5 rounded-[5px] border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-                    <Sparkles size={11} className="rm-pulse-dot" />
-                  </span>
-                  <span className="rm-shimmer-text font-medium">
-                    Synthesizing 8-part plain-English repository guide...
-                  </span>
-                </div>
-                <div className="space-y-2.5 max-w-2xl">
-                  <div className="h-3.5 rounded bg-white/[0.04] rm-skeleton-bar w-3/4" />
-                  <div className="h-3.5 rounded bg-white/[0.04] rm-skeleton-bar w-full" />
-                  <div className="h-3.5 rounded bg-white/[0.04] rm-skeleton-bar w-2/3" />
-                </div>
-              </div>
-            ) : summary ? (
-              <div className="space-y-6">
-                <div className="rm-msg-enter p-6 rounded-[8px] border border-emerald-500/30 bg-[#141416] space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-mono text-emerald-400 font-semibold">
-                    <Sparkles size={14} />
-                    <span>1. WHAT IS THIS PROJECT?</span>
-                  </div>
-                  <h3 className="text-lg sm:text-xl font-bold text-white font-heading leading-snug">
-                    {summary.what_is_this_project || summary.headline}
-                  </h3>
-                  <p className="text-xs text-zinc-400 font-mono">{summary.free_guarantee}</p>
-                </div>
+      {/* Right Pure Open Canvas */}
+      <main className="rm-nt-main">
+        {!sidebarOpen && (
+          <div className="fixed top-3 left-3 z-20 flex items-center gap-1">
+            <button
+              type="button"
+              className="rm-nt-icon-btn"
+              style={{
+                background: 'var(--nt-surface)',
+                border: '1px solid var(--nt-border)',
+              }}
+              onClick={() => setSidebarOpen(true)}
+              title="Open sidebar"
+              aria-label="Open sidebar"
+            >
+              <PanelLeft size={15} />
+            </button>
+          </div>
+        )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rm-msg-enter" style={{ animationDelay: '60ms' }}>
-                  <div className="p-5 rounded-[8px] border border-white/[0.08] bg-[#141416] space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-emerald-400">
-                      <Target size={14} />
-                      <span>2. What Problem Does It Solve?</span>
-                    </div>
-                    <p className="text-xs sm:text-[13px] text-zinc-300 font-sans leading-relaxed">
-                      {summary.problem_it_solves || 'Eliminates developer confusion, automates repetitive setup, and makes complex code clear.'}
-                    </p>
-                  </div>
+        {/* Mode 1: Notion AI Chat Home / Active Chat */}
+        {mode === 'qa' && (
+          <>
+            {messages.length === 0 && !loading ? (
+              <div className="flex-1 flex flex-col items-center justify-center px-5 py-12">
+                <div className="w-full max-w-[640px] flex flex-col items-center gap-5 rm-msg-enter">
+                  <NotionMascot />
 
-                  <div className="p-5 rounded-[8px] border border-white/[0.08] bg-[#141416] space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-blue-400">
-                      <Users size={14} />
-                      <span>3. Who Is This Useful For?</span>
-                    </div>
-                    <p className="text-xs sm:text-[13px] text-zinc-300 font-sans leading-relaxed">
-                      {summary.who_is_it_for || summary.target_audience || 'Developers, students, contributors, and software teams.'}
-                    </p>
-                  </div>
-                </div>
+                  <h1
+                    className="text-[28px] sm:text-[31px] font-semibold text-center"
+                    style={{
+                      color: 'var(--nt-ink)',
+                      letterSpacing: '-0.028em',
+                      lineHeight: 1.15,
+                    }}
+                  >
+                    How may I be of service?
+                  </h1>
 
-                <div className="rm-msg-enter p-6 rounded-[8px] border border-white/[0.08] bg-[#141416] space-y-4" style={{ animationDelay: '120ms' }}>
-                  <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-purple-400">
-                    <Wrench size={14} />
-                    <span>4. Which Technologies Are Used &amp; Why?</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                    {(summary.technologies_used && summary.technologies_used.length > 0
-                      ? summary.technologies_used
-                      : summary.tech_stack.map((t) => ({ name: t, reason: 'Essential library powering application capabilities.' }))
-                    ).map((tech, idx) => (
-                      <div key={idx} className="p-3.5 rounded-[6px] border border-white/[0.06] bg-[#0c0e14] space-y-1">
-                        <span className="text-xs font-bold text-white font-mono block">{tech.name}</span>
-                        <p className="text-[11px] text-zinc-400 font-sans leading-relaxed">{tech.reason}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                  <div className="w-full pt-1">{renderStackedComposer(true)}</div>
 
-                {summary.main_features && summary.main_features.length > 0 && (
-                  <div className="rm-msg-enter p-6 rounded-[8px] border border-white/[0.08] bg-[#141416] space-y-3" style={{ animationDelay: '180ms' }}>
-                    <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-amber-400">
+                  {/* Single Horizontal Quick Actions Row */}
+                  <div className="rm-nt-quick-row pt-0.5">
+                    <button
+                      type="button"
+                      className="rm-nt-quick-item"
+                      onClick={handleGenerateSummary}
+                    >
+                      <BookOpen size={14} />
+                      <span>Guide</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="rm-nt-quick-item"
+                      onClick={() => handleAsk('Explain this project in simple terms')}
+                    >
                       <Sparkles size={14} />
-                      <span>5. What Are The Main Features?</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {summary.main_features.map((feat, idx) => (
-                        <div key={idx} className="p-3 rounded-[4px] border border-white/[0.06] bg-[#0c0e14] flex items-start gap-2.5 text-xs text-zinc-300 font-sans">
-                          <Check size={14} className="text-emerald-400 shrink-0 mt-0.5" />
-                          <span>{feat}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="rm-msg-enter p-6 rounded-[8px] border border-white/[0.08] bg-[#141416] space-y-4" style={{ animationDelay: '220ms' }}>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-emerald-400">
+                      <span>Explain</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="rm-nt-quick-item"
+                      onClick={() => handleAsk('How do API routes reach the database?')}
+                    >
+                      <Route size={14} />
+                      <span>Trace Routes</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="rm-nt-quick-item"
+                      onClick={() => handleAsk('Explain the folder structure and file roles')}
+                    >
                       <FolderTree size={14} />
-                      <span>6. Folder Structure &amp; File Responsibilities</span>
-                    </div>
-                    <span className="text-[10px] font-mono text-zinc-400">No Blank Filenames · Real Explanations</span>
-                  </div>
-                  <div className="space-y-2.5">
-                    {(summary.folder_explanations || [
-                      { path: 'src/', responsibility: 'The main workspace where all custom components and business logic are created.' },
-                      { path: 'package.json', responsibility: 'The project recipe book listing commands and third-party tools.' },
-                    ]).map((item, idx) => (
-                      <div key={idx} className="p-3.5 rounded-[6px] border border-white/[0.06] bg-[#0c0e14] space-y-1">
-                        <div className="text-xs font-mono font-bold text-emerald-400">{item.path}</div>
-                        <p className="text-xs text-zinc-300 font-sans leading-relaxed">{item.responsibility}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rm-msg-enter p-6 rounded-[8px] border border-white/[0.08] bg-[#141416] space-y-4" style={{ animationDelay: '260ms' }}>
-                  <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-blue-400">
-                    <Route size={14} />
-                    <span>7. How Do The Different Parts Work Together?</span>
-                  </div>
-                  <div className="space-y-2.5">
-                    {(summary.how_parts_work_together || [
-                      { step: 1, title: 'User Input', explanation: 'You click a button or type in the browser.' },
-                      { step: 2, title: 'Backend Logic', explanation: 'The server verifies your input and runs calculation rules.' },
-                      { step: 3, title: 'Data Check', explanation: 'The server retrieves or updates records safely.' },
-                      { step: 4, title: 'Friendly Output', explanation: 'The browser displays clear visual results.' },
-                    ]).map((part, idx) => (
-                      <div key={idx} className="p-3.5 rounded-[6px] border border-white/[0.06] bg-[#0c0e14] flex items-start gap-3 text-xs text-zinc-200 font-sans">
-                        <div className="w-6 h-6 rounded-[4px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center font-mono font-bold text-xs shrink-0 mt-0.5">
-                          {part.step || idx + 1}
-                        </div>
-                        <div>
-                          {part.title && <span className="font-semibold text-white block mb-0.5 font-sans">{part.title}</span>}
-                          <p className="text-zinc-300 leading-relaxed">{part.explanation}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rm-msg-enter p-6 rounded-[8px] border border-white/[0.08] bg-[#141416] space-y-4" style={{ animationDelay: '300ms' }}>
-                  <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-emerald-400">
-                    <PlayCircle size={14} />
-                    <span>8. How Can Someone Run This Project Locally?</span>
-                  </div>
-                  <div className="space-y-3">
-                    {(summary.how_to_run_locally || [
-                      { step: 1, command: 'npm install', explanation: 'Download supporting libraries.' },
-                      { step: 2, command: 'npm run dev', explanation: 'Start local development server.' },
-                    ]).map((item, idx) => (
-                      <div key={idx} className="p-3.5 rounded-[6px] border border-white/[0.06] bg-[#0c0e14] space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-mono text-zinc-400">Step {item.step || idx + 1}:</span>
-                          <code className="text-xs font-mono text-emerald-300 bg-black/40 px-2 py-0.5 rounded border border-white/10">
-                            {item.command}
-                          </code>
-                        </div>
-                        <p className="text-xs text-zinc-300 font-sans leading-relaxed">{item.explanation}</p>
-                      </div>
-                    ))}
+                      <span>Structure</span>
+                    </button>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="p-10 rounded-[8px] border border-white/[0.06] bg-[#141416] text-center space-y-3">
-                <Sparkles size={28} className="mx-auto text-emerald-400" />
-                <h4 className="text-base font-semibold text-white">Generate 8-Part Beginner Repository Guide</h4>
-                <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
-                  Click below to synthesize a comprehensive, beginner-friendly guide answering the 8 core repository questions with real file responsibilities.
-                </p>
+              <>
+                <div className="flex-1 px-5">
+                  <div className="max-w-3xl mx-auto w-full py-10 space-y-8">
+                    {messages.map((item) => (
+                      <ChatTurn
+                        key={item.id}
+                        item={item}
+                        repoName={workspace.repository_name}
+                        fileCount={effectiveFileCount}
+                        loadedUrlsCount={loadedUrls.length}
+                        onRegenerate={(q) => handleAsk(q)}
+                        onStreamUpdate={() => scrollToBottom('auto')}
+                        onStreamComplete={handleStreamComplete}
+                      />
+                    ))}
+
+                    {loading && pendingQuery && (
+                      <ThinkingBubble
+                        query={pendingQuery}
+                        repoName={workspace.repository_name}
+                        fileCount={effectiveFileCount}
+                      />
+                    )}
+
+                    <div ref={bottomAnchorRef} className="h-2" />
+                  </div>
+                </div>
+
+                <div
+                  className="sticky bottom-0 z-20 px-5 pb-5 pt-3"
+                  style={{
+                    background:
+                      'linear-gradient(to top, var(--nt-bg) 74%, color-mix(in srgb, var(--nt-bg) 0%, transparent))',
+                  }}
+                >
+                  <div className="max-w-3xl mx-auto">{renderStackedComposer(false)}</div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* Mode 2: Groq-Generated 8-Part Guide View */}
+        {mode === 'summary' && (
+          <div className="flex-1 px-5 py-10">
+            <div className="max-w-3xl mx-auto space-y-5">
+              <div className="flex items-center justify-between gap-2 pb-2" style={{ borderBottom: '1px solid var(--nt-border)' }}>
+                <div>
+                  <h2 className="text-lg font-semibold">{workspace.repository_name} — Repository Guide</h2>
+                  <p className="text-xs" style={{ color: 'var(--nt-muted)' }}>
+                    {summary?.free_guarantee || 'Generated via Groq LLM grounded in repository files'}
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={handleGenerateSummary}
-                  disabled={summaryLoading}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[4px] bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold transition-all cursor-pointer shadow-sm"
+                  onClick={() => setMode('qa')}
+                  className="rm-nt-connect-card"
+                  style={{ width: 'auto', padding: '6px 12px' }}
                 >
-                  {summaryLoading ? <RefreshCw size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                  <span>{summaryLoading ? 'Synthesizing Guide...' : 'Generate 8-Part Guide'}</span>
+                  <MessageCircle size={13} />
+                  <span>Back to Chat</span>
                 </button>
               </div>
-            )}
+
+              {summaryLoading ? (
+                <div className="rm-nt-popover p-8 space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-medium">
+                    <Sparkles size={14} className="rm-pulse-dot text-emerald-500" />
+                    <span>Generating 8-part guide via Groq LLM...</span>
+                  </div>
+                  <div className="h-3.5 rounded rm-skeleton-bar w-3/4" style={{ background: 'var(--nt-hover)' }} />
+                  <div className="h-3.5 rounded rm-skeleton-bar w-full" style={{ background: 'var(--nt-hover)' }} />
+                </div>
+              ) : summary ? (
+                <div className="space-y-4">
+                  <div className="rm-nt-popover p-5 space-y-1.5">
+                    <div className="text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
+                      <Sparkles size={13} />
+                      <span>1. What Is This Project?</span>
+                    </div>
+                    <p className="text-sm leading-relaxed">{summary.what_is_this_project || summary.headline}</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="rm-nt-popover p-5 space-y-1.5">
+                      <div className="text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
+                        <Target size={13} />
+                        <span>2. Problem It Solves</span>
+                      </div>
+                      <p className="text-xs leading-relaxed" style={{ color: 'var(--nt-muted)' }}>
+                        {summary.problem_it_solves || 'Clarifies project workflows and architecture.'}
+                      </p>
+                    </div>
+                    <div className="rm-nt-popover p-5 space-y-1.5">
+                      <div className="text-xs font-semibold text-blue-600 flex items-center gap-1.5">
+                        <Users size={13} />
+                        <span>3. Who It Is For</span>
+                      </div>
+                      <p className="text-xs leading-relaxed" style={{ color: 'var(--nt-muted)' }}>
+                        {summary.who_is_it_for || summary.target_audience || 'Developers and contributors.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {summary.technologies_used?.length ? (
+                    <div className="rm-nt-popover p-5 space-y-3">
+                      <div className="text-xs font-semibold text-purple-600 flex items-center gap-1.5">
+                        <Wrench size={13} />
+                        <span>4. Technologies Used</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {summary.technologies_used.map((t, i) => (
+                          <div key={i} className="p-3 rounded-lg" style={{ background: 'var(--nt-surface-sub)', border: '1px solid var(--nt-border)' }}>
+                            <strong className="text-xs block">{t.name}</strong>
+                            <span className="text-[11.5px]" style={{ color: 'var(--nt-muted)' }}>{t.reason}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {summary.main_features?.length ? (
+                    <div className="rm-nt-popover p-5 space-y-2.5">
+                      <div className="text-xs font-semibold text-amber-600 flex items-center gap-1.5">
+                        <Sparkles size={13} />
+                        <span>5. Main Features</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {summary.main_features.map((f, i) => (
+                          <div key={i} className="flex items-start gap-2 text-xs">
+                            <Check size={13} className="text-emerald-600 shrink-0 mt-0.5" />
+                            <span>{f}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {summary.folder_explanations?.length ? (
+                    <div className="rm-nt-popover p-5 space-y-2.5">
+                      <div className="text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
+                        <FolderTree size={13} />
+                        <span>6. Folder Structure &amp; Responsibilities</span>
+                      </div>
+                      {summary.folder_explanations.map((f, i) => (
+                        <div key={i} className="p-3 rounded-lg" style={{ background: 'var(--nt-surface-sub)', border: '1px solid var(--nt-border)' }}>
+                          <div className="text-xs font-semibold text-emerald-600">{f.path}</div>
+                          <div className="text-xs mt-0.5" style={{ color: 'var(--nt-muted)' }}>{f.responsibility}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {summary.how_parts_work_together?.length ? (
+                    <div className="rm-nt-popover p-5 space-y-2.5">
+                      <div className="text-xs font-semibold text-blue-600 flex items-center gap-1.5">
+                        <Route size={13} />
+                        <span>7. How Parts Work Together</span>
+                      </div>
+                      {summary.how_parts_work_together.map((p, i) => (
+                        <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: 'var(--nt-surface-sub)', border: '1px solid var(--nt-border)' }}>
+                          <span className="w-5 h-5 rounded bg-emerald-500/15 text-emerald-600 text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                            {p.step || i + 1}
+                          </span>
+                          <div>
+                            <strong className="text-xs block">{p.title}</strong>
+                            <span className="text-xs" style={{ color: 'var(--nt-muted)' }}>{p.explanation}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {summary.how_to_run_locally?.length ? (
+                    <div className="rm-nt-popover p-5 space-y-2.5">
+                      <div className="text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
+                        <PlayCircle size={13} />
+                        <span>8. How To Run Locally</span>
+                      </div>
+                      {summary.how_to_run_locally.map((r, i) => (
+                        <div key={i} className="p-3 rounded-lg space-y-1" style={{ background: 'var(--nt-surface-sub)', border: '1px solid var(--nt-border)' }}>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-[11px]" style={{ color: 'var(--nt-muted)' }}>Step {r.step || i + 1}</span>
+                            <code className="text-xs px-2 py-0.5 rounded" style={{ background: 'var(--nt-surface)', border: '1px solid var(--nt-border)' }}>
+                              {r.command}
+                            </code>
+                          </div>
+                          <div className="text-xs" style={{ color: 'var(--nt-muted)' }}>{r.explanation}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </main>
     </div>
   )
 }

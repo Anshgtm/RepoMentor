@@ -7,7 +7,7 @@ const CAPABILITIES = [
     description:
       'Parses directory trees, manifests, routes, and data models statically so you never run untrusted code.',
     icon: ShieldCheck,
-    accent: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25',
+    accent: 'text-blue-400 bg-blue-500/10 border-blue-500/25',
     span: 'md:col-span-7',
   },
   {
@@ -44,10 +44,10 @@ export function BentoCapabilities() {
     <section className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 px-1">
         <div>
-          <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-medium">
-            Platform Capabilities
+          <span className="text-[11px] font-mono uppercase tracking-[0.08em] text-blue-400 font-medium">
+            / Capabilities
           </span>
-          <h3 className="font-heading text-xl sm:text-2xl font-bold tracking-tight text-white mt-0.5">
+          <h3 className="font-heading text-xl sm:text-2xl font-semibold tracking-tight text-white mt-0.5">
             Everything needed to onboard onto any codebase
           </h3>
         </div>
@@ -62,11 +62,11 @@ export function BentoCapabilities() {
           return (
             <div
               key={item.title}
-              className={`${item.span} rounded-2xl border border-white/[0.08] bg-[#141416] p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-white/[0.18] transition-all`}
+              className={`${item.span} rounded-[8px] border border-white/[0.08] bg-[#141416] p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-white/[0.18] transition-all`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono text-zinc-400">{item.badge}</span>
-                <span className={`w-8 h-8 rounded-lg border flex items-center justify-center ${item.accent}`}>
+                <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">{item.badge}</span>
+                <span className={`w-8 h-8 rounded-[6px] border flex items-center justify-center ${item.accent}`}>
                   <Icon size={15} />
                 </span>
               </div>

@@ -1,16 +1,28 @@
+import { useAppState } from '../../state/AppState'
+
 export function RepoMentorLogo({ compact = false }: { compact?: boolean }) {
+  const { state } = useAppState()
+  const isLight = state.theme === 'light'
+
+  if (compact) {
+    return (
+      <span className="inline-flex items-center select-none">
+        <img
+          src={isLight ? '/repomentor-icon.png' : '/repomentor-icon-light.png'}
+          alt="RepoMentor"
+          className="w-7 h-7 object-contain shrink-0"
+        />
+      </span>
+    )
+  }
+
   return (
-    <span className="inline-flex items-center gap-2.5 font-mono text-sm tracking-tight select-none">
+    <span className="inline-flex items-center select-none">
       <img
-        src="/repomentor-mark.svg"
+        src={isLight ? '/repomentor-logo.png' : '/repomentor-logo-light.png'}
         alt="RepoMentor"
-        className="w-7 h-7 shrink-0 shadow-sm"
+        className="h-7 w-auto object-contain shrink-0"
       />
-      {!compact && (
-        <span className="font-heading font-semibold text-white tracking-tight text-sm">
-          RepoMentor
-        </span>
-      )}
     </span>
   )
 }

@@ -1,0 +1,69 @@
+@font-face{
+  font-family: Inter;
+  src: url('https://assets.21st.dev/42nd/studio/2eb7b32ebc44ad81b727a5fd7ff808f741d9ccf59c44147c15edba92b12ec8bb/fonts/inter-medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face{
+  font-family: InterDisplay;
+  src: url('https://assets.21st.dev/42nd/studio/2eb7b32ebc44ad81b727a5fd7ff808f741d9ccf59c44147c15edba92b12ec8bb/fonts/inter-display-medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@scope (.platform-introduction-root) {
+:scope{isolation:isolate}ol,ul,menu{list-style:revert;margin:revert;padding:revert}h1,h2,h3,h4,h5,h6{font-size:revert;font-weight:revert;margin:revert}blockquote,dl,dd,hr,figure,p,pre{margin:revert}img,svg,video,canvas,audio,iframe,embed,object{display:revert;vertical-align:revert}img,video{max-width:revert;height:revert}
+*{ box-sizing: border-box; margin: 0; padding: 0; }
+:scope{
+  font-family: Inter, sans-serif;
+  font-weight: 500;
+  color: lab(10.7201 -0.0959039 -1.54182);
+  background: lab(98.2947 0.128329 -0.513124);
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+.platform-introduction{ width: 100%; }
+.platform-frame{
+  margin-inline: auto;
+  width: calc(100% - 48px);
+  max-width: 1536px;
+  border-inline: 1px solid lab(91.5182 -0.365466 -2.84777);
+  border-bottom: 1px solid lab(91.5182 -0.365466 -2.84777);
+  padding-block: 152px 80px;
+  display: grid;
+  grid-template-columns: repeat(24,minmax(0,1fr));
+}
+.platform-content{
+  grid-column: 2 / -2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+.platform-label{
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding-inline: 6px;
+  border-radius: 8px;
+  background: lab(94.5144 -0.645697 -8.23606);
+  color: lab(39.8546 12.4429 -60.277);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.14px;
+}
+h2{
+  max-width: 896px;
+  font-family: InterDisplay, sans-serif;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 44px;
+  letter-spacing: -0.4px;
+  text-wrap: balance;
+}
+.platform-description{ color: lab(50.3787 -1.31875 -9.56043); }
+@media (max-width: 1199px){.platform-frame{ padding-block: 112px 72px; }}
+@media (max-width: 991px){.platform-frame{ width: 100%; border-inline: 0; padding-block: 88px 64px; }.platform-content{ grid-column: 3 / -3; }h2{ font-size: 32px; line-height: 36px; letter-spacing: -0.32px; }}
+@media (max-width: 767px){.desktop-break{ display: none; }}
+}

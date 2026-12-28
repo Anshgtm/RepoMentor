@@ -6,6 +6,111 @@ import { getAnalyzedRepositoryFiles, summarizeGithubRepository } from './github.
 import { readGithubFile } from './github-browser.service.js'
 
 const DEFAULT_LOCAL_RAG_URL = 'http://127.0.0.1:8001'
+const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions'
+const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b'
+const FALLBACK_GROQ_MODEL = 'llama-3.3-70b-versatile'
+
+function readEnvValue(filePath: string, key: string): string | undefined {
+  try {
+    if (!fs.existsSync(filePath)) return undefined
+    const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/)
+    for (const line of lines) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+      const eq = trimmed.indexOf('=')
+      if (eq === -1) continue
+      const k = trimmed.slice(0, eq).trim()
+      if (k !== key) continue
+      return trimmed
+        .slice(eq + 1)
+        .trim()
+        .replace(/^["']|["']$/g, '')
+    }
+  } catch {
+    // Ignore unreadable .env
+  }
+  return undefined
+}
+
+function resolveGroqConfig(): { apiKey?: string; model: string } {
+  const rootDir = findRepoRoot()
+  const apiKey =
+    process.env.GROQ_API_KEY?.trim() ||
+    readEnvValue(path.join(rootDir, 'rag_service', '.env'), 'GROQ_API_KEY') ||
+    readEnvValue(path.join(rootDir, 'backend', '.env'), 'GROQ_API_KEY')
+  const model =
+    process.env.GROQ_MODEL?.trim() ||
+    readEnvValue(path.join(rootDir, 'rag_service', '.env'), 'GROQ_MODEL') ||
+    DEFAULT_GROQ_MODEL
+  return { apiKey, model }
+}
+
+async function callGroqChat(
+  prompt: string,
+  systemPrompt: string,
+  maxTokens = 2200
+): Promise<{ text: string; model: string } | null> {
+  const { apiKey, model } = resolveGroqConfig()
+  if (!apiKey) return null
+
+  const modelsToTry = model === FALLBACK_GROQ_MODEL ? [model] : [model, FALLBACK_GROQ_MODEL]
+  for (const candidateModel of modelsToTry) {
+    try {
+      const res = await fetch(GROQ_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: candidateModel,
+          messages: [
+            ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+            { role: 'user', content: prompt },
+          ],
+          temperature: 0.25,
+          max_tokens: maxTokens,
+        }),
+        signal: AbortSignal.timeout(18000),
+      })
+      if (!res.ok) continue
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>
+        model?: string
+      }
+      const content = data?.choices?.[0]?.message?.content?.trim()
+      if (content) {
+        return { text: content, model: data.model || candidateModel }
+      }
+    } catch {
+      // Try next Groq model
+    }
+  }
+  return null
+}
+
+function parseJsonFromLlm<T = Record<string, any>>(raw: string): T | null {
+  try {
+    const stripped = raw
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+    const match = stripped.match(/\{[\s\S]*\}/)
+    if (!match) return null
+    return JSON.parse(match[0]) as T
+  } catch {
+    return null
+  }
+}
+
+function cleanPlainString(val: unknown): string {
+  return String(val ?? '')
+    .replace(/^[\s*•\-]+/, '')
+    .replace(/^(?:step\s*\d+\s*[:.)\-–—]*|\d+\s*[.)\-–—]+)\s*/i, '')
+    .replace(/[*_`#]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 
 function getRagServiceUrl(): string {
   return (process.env.RAG_SERVICE_URL || DEFAULT_LOCAL_RAG_URL).replace(/\/+$/, '')
@@ -63,8 +168,15 @@ export interface RagResponse {
 export interface RagSummaryResponse {
   title: string
   headline: string
+  what_is_this_project?: string
   problem_it_solves?: string
+  who_is_it_for?: string
   target_audience?: string
+  technologies_used?: Array<{ name: string; reason: string }>
+  main_features?: string[]
+  folder_explanations?: Array<{ path: string; responsibility: string }>
+  how_parts_work_together?: Array<{ step: number; title: string; explanation: string }>
+  how_to_run_locally?: Array<{ step: number; command: string; explanation: string }>
   tech_stack: string[]
   entry_points: string[]
   core_parts: Array<{
@@ -75,6 +187,8 @@ export interface RagSummaryResponse {
   total_files_indexed: number
   free_guarantee: string
 }
+
+const groqGuideCache = new Map<string, { expiresAt: number; value: RagSummaryResponse }>()
 
 /**
  * Gather rich multi-source context (Code + GitHub API + README + AST + Manifests)
@@ -189,7 +303,7 @@ export async function queryRag(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(getRagTimeoutMs(25000, 2500)),
+      signal: AbortSignal.timeout(getRagTimeoutMs(25000, 1500)),
     })
 
     if (res.ok) {
@@ -202,8 +316,11 @@ export async function queryRag(
     if (process.env.RAG_SERVICE_URL) {
       console.warn('RAG service /query request failed:', err instanceof Error ? err.message : err)
     }
-    // Service not reachable via HTTP; invoke Python RAG engine directly
   }
+
+  // Try direct Groq LLM answer grounded in top-ranked repository files first
+  const groqAnswer = await buildGroqQueryResponse(workspace, context, query)
+  if (groqAnswer) return groqAnswer
 
   try {
     return (await executePythonRagDirectly('query', payload)) as Promise<RagResponse>
@@ -213,7 +330,7 @@ export async function queryRag(
 }
 
 /**
- * Send summarization request to Python RAG service with seamless fallback
+ * Send summarization request to Python RAG service or Groq LLM directly
  */
 export async function summarizeRag(
   workspace: WorkspaceRecord
@@ -223,12 +340,17 @@ export async function summarizeRag(
     ...context,
   }
 
+  const groqGuide = await buildGroqGuideSummary(workspace, context)
+  if (groqGuide) {
+    return groqGuide
+  }
+
   try {
     const res = await fetch(`${getRagServiceUrl()}/summarize`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(getRagTimeoutMs(25000, 2500)),
+      signal: AbortSignal.timeout(getRagTimeoutMs(25000, 1500)),
     })
 
     if (res.ok) {
@@ -241,7 +363,6 @@ export async function summarizeRag(
     if (process.env.RAG_SERVICE_URL) {
       console.warn('RAG service /summarize request failed:', err instanceof Error ? err.message : err)
     }
-    // Service not reachable via HTTP; invoke Python RAG engine directly
   }
 
   try {
@@ -302,12 +423,79 @@ export async function simplifyOverviewWithRag(payload: {
     key_features?: string[]
   }
 }> {
+  const fileSnippets = (payload.files || [])
+    .slice(0, 10)
+    .map((f) => `- ${f.file_path}: ${f.file_content.slice(0, 400).replace(/\n/g, ' ')}`)
+    .join('\n')
+  const analysis = (payload.analysis || {}) as any
+  const overviewPrompt = `Explain the GitHub repository "${payload.repository_name}" in the SIMPLEST possible plain English so a complete beginner can understand it immediately.
+Avoid technical jargon, raw HTTP method strings, or complex wording.
+
+Repository metadata:
+- Description: ${payload.description || ''}
+- Primary language: ${payload.language || ''}
+- Technologies: ${(analysis.technologies || []).join(', ')}
+- Entry points: ${(analysis.entry_points || []).join(', ')}
+- Routes count: ${(analysis.routes_and_endpoints || []).length}
+- Data models: ${(analysis.data_models || []).join(', ')}
+
+README excerpt:
+${(payload.readme || '').slice(0, 3000)}
+
+Key source file excerpts:
+${fileSnippets}
+
+Return ONLY valid JSON with these exact keys (no markdown fences, no asterisks, no backticks, no step prefixes like "Step 1:" or "1.", just clean plain-English sentences):
+{
+  "what_it_does": "2 simple, friendly sentences explaining what this project does for a user.",
+  "problem_it_solves": "1-2 simple sentences explaining what problem it solves.",
+  "who_it_is_for": "1-2 simple sentences explaining who benefits from this project.",
+  "how_it_works_steps": [
+    "Plain English sentence for the first step",
+    "Plain English sentence for the second step",
+    "Plain English sentence for the third step",
+    "Plain English sentence for the fourth step"
+  ],
+  "key_features": [
+    "Simple feature 1",
+    "Simple feature 2",
+    "Simple feature 3",
+    "Simple feature 4"
+  ]
+}`
+
+  const directGroq = await callGroqChat(
+    overviewPrompt,
+    'You are RepoMentor. Output ONLY valid JSON. Use the simplest, clearest everyday English with zero jargon or markdown symbols.',
+    1400
+  )
+  if (directGroq) {
+    const parsed = parseJsonFromLlm<any>(directGroq.text)
+    if (parsed && parsed.what_it_does) {
+      return {
+        ok: true,
+        model: directGroq.model,
+        overview: {
+          what_it_does: cleanPlainString(parsed.what_it_does),
+          problem_it_solves: parsed.problem_it_solves ? cleanPlainString(parsed.problem_it_solves) : undefined,
+          who_it_is_for: parsed.who_it_is_for ? cleanPlainString(parsed.who_it_is_for) : undefined,
+          how_it_works_steps: Array.isArray(parsed.how_it_works_steps)
+            ? parsed.how_it_works_steps.map(cleanPlainString).filter(Boolean)
+            : undefined,
+          key_features: Array.isArray(parsed.key_features)
+            ? parsed.key_features.map(cleanPlainString).filter(Boolean)
+            : undefined,
+        },
+      }
+    }
+  }
+
   try {
     const res = await fetch(`${getRagServiceUrl()}/simplify-overview`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(getRagTimeoutMs(10000, 4000)),
+      signal: AbortSignal.timeout(getRagTimeoutMs(10000, 1500)),
     })
     if (res.ok) return (await res.json()) as any
     if (process.env.RAG_SERVICE_URL) {
@@ -317,7 +505,6 @@ export async function simplifyOverviewWithRag(payload: {
     if (process.env.RAG_SERVICE_URL) {
       console.warn('RAG service /simplify-overview request failed:', err instanceof Error ? err.message : err)
     }
-    // Fall back to direct Python execution
   }
 
   try {
@@ -388,6 +575,209 @@ function executePythonRagDirectly(
     py.stdin.write(JSON.stringify({ action, payload }))
     py.stdin.end()
   })
+}
+
+async function buildGroqQueryResponse(
+  workspace: WorkspaceRecord,
+  context: Awaited<ReturnType<typeof compileRepositoryContext>>,
+  query: string
+): Promise<RagResponse | null> {
+  const { apiKey } = resolveGroqConfig()
+  if (!apiKey) return null
+
+  const terms = query
+    .toLowerCase()
+    .split(/[^a-z0-9_]+/)
+    .filter((t) => t.length > 2)
+
+  const ranked = context.files
+    .map((file) => {
+      const hay = `${file.file_path}\n${file.file_content}`.toLowerCase()
+      const pathHits = terms.reduce((acc, term) => acc + (file.file_path.toLowerCase().includes(term) ? 2 : 0), 0)
+      const contentHits = terms.reduce((acc, term) => acc + (hay.includes(term) ? 1 : 0), 0)
+      return { file, score: pathHits + contentHits }
+    })
+    .sort((a, b) => b.score - a.score)
+
+  const topFiles = ranked.slice(0, 5).map((r) => r.file)
+  const snippets = topFiles
+    .map((f) => `[${f.file_path}]:\n${f.file_content.slice(0, 2200)}`)
+    .join('\n\n')
+  const sources = topFiles.slice(0, 4).map((file, idx) => {
+    const lines = file.file_content.split('\n')
+    return {
+      file_path: file.file_path,
+      start_line: 1,
+      end_line: Math.min(lines.length, 40),
+      relevance_score: Math.max(1, ranked[idx]?.score || 1),
+      preview: lines.slice(0, 10).join('\n'),
+    }
+  })
+
+  const prompt = `User Question: ${query}
+Repository: ${workspace.repository_name}
+Description: ${context.github_summary?.description || ''}
+Relevant Code & Docs:
+${snippets}
+
+Answer ONLY what the user asked using clear, plain English grounded in the repository files above.`
+
+  const res = await callGroqChat(
+    prompt,
+    'You are RepoMentor, a clear coding mentor. Answer accurately in plain English grounded strictly in the repository context provided.',
+    1600
+  )
+  if (!res) return null
+
+  return {
+    answer: res.text,
+    simplest_explanation: '',
+    sources,
+    model_mode: 'teacher_llm_rag',
+    query,
+  }
+}
+
+async function buildGroqGuideSummary(
+  workspace: WorkspaceRecord,
+  context: Awaited<ReturnType<typeof compileRepositoryContext>>
+): Promise<RagSummaryResponse | null> {
+  const cacheKey = `${workspace.id}:${workspace.github_repository_url || ''}:${context.files.length}`
+  const cached = groqGuideCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value
+  }
+
+  const summary = context.github_summary
+  const analysis = (context.analysis || summary?.analysis || {}) as any
+  const techList: string[] = Array.isArray(analysis.technologies) ? analysis.technologies : []
+  const entryPoints: string[] = Array.isArray(analysis.entry_points) ? analysis.entry_points : []
+  const routes: string[] = Array.isArray(analysis.routes_and_endpoints) ? analysis.routes_and_endpoints : []
+  const manifests: string[] = Array.isArray(analysis.dependency_manifests) ? analysis.dependency_manifests : []
+  const dirGroups = Array.isArray(analysis.directory_groups) ? analysis.directory_groups : []
+
+  const fileList = context.files.map((f) => f.file_path).slice(0, 60)
+  const keyExcerpts = context.files
+    .filter((f) =>
+      /readme|package\.json|requirements\.txt|pyproject\.toml|docker-compose|main\.|app\.|server\.|index\./i.test(
+        f.file_path
+      )
+    )
+    .slice(0, 8)
+    .map((f) => `--- ${f.file_path} ---\n${f.file_content.slice(0, 1200)}`)
+    .join('\n\n')
+
+  const prompt = `Create a complete, beginner-friendly guided repository walkthrough for "${workspace.repository_name}".
+Use clear everyday English grounded strictly in the real repository files below. Never invent files, commands, or libraries.
+
+Repository URL: ${workspace.github_repository_url || 'Local repository'}
+GitHub Description: ${summary?.description || ''}
+Primary Language: ${summary?.language || workspace.language || ''}
+Detected Technologies: ${techList.join(', ')}
+Entry Points: ${entryPoints.join(', ')}
+Dependency Manifests: ${manifests.join(', ')}
+Directory Groups: ${dirGroups.map((g: any) => `${g.directory}/ (${g.count} files): ${g.role}`).join(' | ')}
+Sample Indexed Files: ${fileList.join(', ')}
+README & Config Excerpts:
+${(context.readme || '').slice(0, 2200)}
+${keyExcerpts}
+
+Return ONLY valid JSON (no markdown fences) with these exact keys:
+{
+  "what_is_this_project": "2 clear, beginner-friendly sentences explaining what this project builds and does.",
+  "problem_it_solves": "1-2 simple sentences explaining the problem it solves.",
+  "who_is_it_for": "1-2 simple sentences describing who should use or study it.",
+  "technologies_used": [
+    { "name": "Tech name", "reason": "Why it is used in this repo in 1 short sentence" }
+  ],
+  "main_features": [
+    "Concise capability 1",
+    "Concise capability 2",
+    "Concise capability 3",
+    "Concise capability 4"
+  ],
+  "folder_explanations": [
+    { "path": "actual folder or file path", "responsibility": "What lives here and what it does in plain English" }
+  ],
+  "how_parts_work_together": [
+    { "step": 1, "title": "Short stage title", "explanation": "Plain-English explanation citing real modules" }
+  ],
+  "how_to_run_locally": [
+    { "step": 1, "command": "actual command from repo", "explanation": "What this step does" }
+  ]
+}`
+
+  const groqRes = await callGroqChat(
+    prompt,
+    'You are RepoMentor. Produce strictly valid JSON using only facts grounded in the provided repository structure, manifests, and code. No markdown asterisks or raw backticks inside values.',
+    2600
+  )
+  if (!groqRes) return null
+
+  const parsed = parseJsonFromLlm<any>(groqRes.text)
+  if (!parsed || !parsed.what_is_this_project) return null
+
+  const cleanedTech = Array.isArray(parsed.technologies_used)
+    ? parsed.technologies_used
+        .filter((t: any) => t?.name)
+        .map((t: any) => ({ name: cleanPlainString(t.name), reason: cleanPlainString(t.reason) }))
+    : techList.map((name) => ({ name, reason: 'Detected in repository dependencies.' }))
+
+  const cleanedParts = Array.isArray(parsed.how_parts_work_together)
+    ? parsed.how_parts_work_together.map((p: any, idx: number) => ({
+        step: Number(p?.step) || idx + 1,
+        title: cleanPlainString(p?.title || `Stage ${idx + 1}`),
+        explanation: cleanPlainString(p?.explanation || ''),
+      }))
+    : []
+
+  const result: RagSummaryResponse = {
+    title: `Beginner Guide to ${workspace.repository_name}`,
+    headline: cleanPlainString(parsed.what_is_this_project),
+    what_is_this_project: cleanPlainString(parsed.what_is_this_project),
+    problem_it_solves: cleanPlainString(parsed.problem_it_solves),
+    who_is_it_for: cleanPlainString(parsed.who_is_it_for),
+    target_audience: cleanPlainString(parsed.who_is_it_for),
+    technologies_used: cleanedTech,
+    main_features: Array.isArray(parsed.main_features)
+      ? parsed.main_features.map(cleanPlainString).filter(Boolean)
+      : [],
+    folder_explanations: Array.isArray(parsed.folder_explanations)
+      ? parsed.folder_explanations
+          .filter((f: any) => f?.path)
+          .map((f: any) => ({ path: String(f.path).trim(), responsibility: cleanPlainString(f.responsibility) }))
+      : [],
+    how_parts_work_together: cleanedParts,
+    how_to_run_locally: Array.isArray(parsed.how_to_run_locally)
+      ? parsed.how_to_run_locally
+          .filter((s: any) => s?.command || s?.explanation)
+          .map((s: any, idx: number) => ({
+            step: Number(s?.step) || idx + 1,
+            command: String(s?.command || '').trim(),
+            explanation: cleanPlainString(s?.explanation || ''),
+          }))
+      : [],
+    tech_stack: cleanedTech.map((t: { name: string }) => t.name),
+    entry_points: entryPoints,
+    core_parts: [
+      ...(entryPoints.length
+        ? [{ name: 'Entry Points', explanation: `Starts in ${entryPoints.slice(0, 3).join(', ')}.` }]
+        : []),
+      ...(routes.length
+        ? [{ name: 'API Routes', explanation: `Exposes ${routes.length} detected route handlers.` }]
+        : []),
+      {
+        name: 'Indexed Source Files',
+        explanation: `${context.files.length} source files analyzed in ${workspace.repository_name}.`,
+      },
+    ],
+    how_data_flows: cleanedParts.map((p: { explanation: string }) => p.explanation),
+    total_files_indexed: context.files.length,
+    free_guarantee: `Synthesized by RepoMentor via Groq (${groqRes.model}) grounded in repository files.`,
+  }
+
+  groqGuideCache.set(cacheKey, { expiresAt: Date.now() + 10 * 60 * 1000, value: result })
+  return result
 }
 
 function buildNodeFallbackQueryResponse(

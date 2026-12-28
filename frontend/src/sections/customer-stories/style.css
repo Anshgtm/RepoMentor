@@ -1,0 +1,59 @@
+@font-face{font-family:Inter;src:url('https://assets.21st.dev/42nd/studio/5b7bf4e7482e6a95d51e402a77619f836acc95582d70769f25c322d10091eb10/assets/inter_regular-s.p.2bb4e2w2f8b5l.woff2');font-weight:400}
+@font-face{font-family:Inter;src:url('https://assets.21st.dev/42nd/studio/5b7bf4e7482e6a95d51e402a77619f836acc95582d70769f25c322d10091eb10/assets/inter_medium-s.p.34qksex-rl00o.woff2');font-weight:500}
+@font-face{font-family:InterDisplay;src:url('https://assets.21st.dev/42nd/studio/5b7bf4e7482e6a95d51e402a77619f836acc95582d70769f25c322d10091eb10/assets/inter_display_medium-s.p.07iq05yz_unj-.woff2');font-weight:500}
+@keyframes customer-stories-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes customer-stories-text-in{from{opacity:0;filter:blur(1.5px);transform:translateX(calc(12px * var(--direction)))}to{opacity:1;filter:blur(0);transform:translateX(0)}}
+@keyframes customer-stories-image-in{from{opacity:0;filter:blur(1px);transform:translateX(calc(5px * var(--direction))) scale(1.015)}to{opacity:1;filter:blur(0);transform:translateX(0) scale(1)}}
+@keyframes customer-stories-fade-out{from{opacity:1;filter:blur(0)}to{opacity:0;filter:blur(1.5px)}}
+@scope (.customer-stories-root) {
+:scope{isolation:isolate}ol,ul,menu{list-style:revert;margin:revert;padding:revert}h1,h2,h3,h4,h5,h6{font-size:revert;font-weight:revert;margin:revert}blockquote,dl,dd,hr,figure,p,pre{margin:revert}img,svg,video,canvas,audio,iframe,embed,object{display:revert;vertical-align:revert}img,video{max-width:revert;height:revert}
+*{box-sizing:border-box}
+:scope{margin:0;background:#fff;color:#1c1d1f;font-family:Inter,Arial,sans-serif}
+p,h2{margin:0}
+a{color:inherit;text-decoration:none}
+button{font:inherit}
+#customer-stories{border-top:1px solid #e0e3e9}
+.section-frame{margin:0 24px;border-left:1px solid #e0e3e9;border-right:1px solid #e0e3e9;border-bottom:1px solid #e0e3e9}
+header{padding:152px calc(100% / 24) 80px;border-bottom:1px solid #e0e3e9;display:flex;flex-direction:column;align-items:flex-start;gap:24px}
+.badge{font-size:14px;font-weight:500;letter-spacing:-.14px;line-height:20px;padding:2px 6px;border-radius:8px;background:#e8efff;color:#1552d8}
+h2{font-family:InterDisplay,Arial,sans-serif;font-size:40px;line-height:44px;letter-spacing:-.4px;font-weight:500}
+h2 span,.headline span+span{color:#747e8e}
+.read-more{display:inline-flex;align-items:center;gap:6px;height:32px;border:1px solid #c9d0dc;border-radius:10px;padding:0 6px 0 10px;font-size:12px;line-height:18px;color:#30343b;background:#fff;transition:background-color .3s ease-in-out}
+.read-more:hover{background:#f1f2f4;transition-duration:50ms}
+.read-more:active{background:#e9ebef}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#e0e3e9;border-bottom:1px solid #e0e3e9}
+.tabs button{border:0;background:#fff;height:80px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;transition:background .2s ease-out}
+.tabs button[aria-pressed=false]:hover{background:#f1f2f4}
+.logo{display:block;position:relative;z-index:1;background:#27292d;mask-position:center;mask-repeat:no-repeat;mask-size:contain;max-width:85%}
+.tab-fill{position:absolute;inset:0;background:#f9f9fa;transform-origin:left}
+.tab-fill.running{animation:customer-stories-fill 6s linear forwards}
+.story{display:grid;grid-template-columns:1fr 1fr}
+.copy{min-height:429px;border-right:1px solid #e0e3e9;padding:32px 32px 32px calc(100% / 12);display:flex;flex-direction:column;justify-content:flex-end;position:relative;background:#fff}
+.copy:before{content:'';position:absolute;inset:0;background:#f5f6f8;opacity:0;transition:opacity .3s ease-in-out}
+.story:hover .copy:before{opacity:.8;transition-duration:50ms}
+.story:active .copy:before{opacity:1}
+.text-stack{display:grid;position:relative;mix-blend-mode:multiply}
+.story-text{grid-area:1/1;display:flex;flex-direction:column;gap:12px}
+.overline{font-family:InterDisplay,sans-serif;font-size:12px;line-height:14px;letter-spacing:.72px;text-transform:uppercase;color:#747e8e;font-weight:500}
+.headline{max-width:512px;font-family:InterDisplay,sans-serif;font-size:32px;line-height:1.15;letter-spacing:-.8px;font-weight:500;text-wrap:balance}
+.headline span{display:block}
+.picture{position:relative;overflow:hidden;background:#f1f2f4}
+.image-layer{position:absolute;inset:0}
+.image-layer img{height:100%;width:100%;object-fit:cover;filter:saturate(.55);transition:transform .5s ease-out,filter .5s ease-out}
+.story:hover img{filter:saturate(1);transform:scale(1.005)}
+.story-text.enter{animation:customer-stories-text-in .5s cubic-bezier(.33,1,.68,1) both}
+.story-text.exit{animation:customer-stories-fade-out .3s cubic-bezier(.33,1,.68,1) both}
+.image-layer.enter{animation:customer-stories-image-in .5s .05s cubic-bezier(.33,1,.68,1) both}
+.image-layer.exit{animation:customer-stories-fade-out .3s cubic-bezier(.33,1,.68,1) both}
+.tail{height:128px;border-left:1px solid #e0e3e9;border-right:1px solid #e0e3e9;margin:0 24px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+a:focus-visible,button:focus-visible{outline:2px solid #2865e8;outline-offset:-3px}
+@media(max-width:1279px){header{padding-top:112px;padding-bottom:72px}}
+@media(max-width:991px){.section-frame{margin:0;border-left:0;border-right:0}header{padding:88px 8.3333% 64px}h2{font-size:34px;line-height:38px}.story{grid-template-columns:1fr}.picture{order:0;aspect-ratio:696/429}.copy{order:1;min-height:0;padding:24px 8.3333%;border-top:1px solid #e0e3e9;border-right:0}.headline{font-size:28px;letter-spacing:-.7px}.tail{display:none}.tabs button{height:clamp(56px,7.8vw,80px)}}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+:scope{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+#customer-stories,.section-frame,header,.tabs,.copy,.tail{border-color:lab(91.5182 -0.365466 -2.84777)}
+.tabs{background:lab(91.5182 -0.365466 -2.84777)}
+.copy:before,.tab-fill{background:lab(98.2947 0.128329 -0.513124)}
+h2 span,.headline span+span,.overline{color:lab(50.3787 -1.31875 -9.56043)}
+}

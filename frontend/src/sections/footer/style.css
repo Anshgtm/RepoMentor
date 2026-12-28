@@ -1,0 +1,49 @@
+@font-face{font-family:Inter;src:url('https://assets.21st.dev/42nd/studio/1fa3785ff2a630cc4a9c84b50e141ab2835e6fda20c079f63fc826496a5f7932/inter-regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@scope (.footer-root) {
+:scope{isolation:isolate}ol,ul,menu{list-style:revert;margin:revert;padding:revert}h1,h2,h3,h4,h5,h6{font-size:revert;font-weight:revert;margin:revert}blockquote,dl,dd,hr,figure,p,pre{margin:revert}img,svg,video,canvas,audio,iframe,embed,object{display:revert;vertical-align:revert}img,video{max-width:revert;height:revert}
+*{box-sizing:border-box}
+:scope{margin:0;background:#101010;font-family:Inter,Arial,sans-serif;font-size:16px;line-height:22px;letter-spacing:-.16px}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:2px solid #538bf3;outline-offset:2px}
+p,h2,ul{margin:0}
+ul{list-style:none;padding:0}
+h2{font-weight:400}
+.footer{background:#101010;border-top:1px solid #2e3238;min-height:40svh;display:flex;flex-direction:column;justify-content:space-between}
+.container{width:100%;max-width:1440px;margin:auto;padding:0 24px}
+.main-container{flex:1}
+.footer-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));row-gap:48px;padding:80px 1px 48px}
+.brand{grid-column:1/4}
+.brand>a{display:inline-flex;align-items:center;margin:-6px;padding:6px;width:auto;border-radius:8px}
+.brand .icon{display:block;color:#fafafb}
+.brand svg{display:block;width:100%;height:26px}
+.footer-links{grid-column:5/-1;columns:4;column-gap:0}
+.link-group{break-inside:avoid;padding-bottom:28px;font-size:14px;line-height:20px;letter-spacing:-.07px}
+.link-group h2{padding:4px 0;color:#505967;font-size:14px;line-height:20px}
+.link-group a{display:flex;align-items:center;width:fit-content;border-radius:8px;padding:4px;margin:0 -4px;color:#b5bdc9;transition:color .15s cubic-bezier(0,0,0,1)}
+.link-group a:hover,.link-group a:focus-visible{color:lab(94.3726 -.157326 -2.23036)}
+.link-group a:active{color:#fafafb;transition-duration:50ms}
+.underline{background-image:linear-gradient(currentColor,currentColor);background-position:0 91%;background-repeat:no-repeat;background-size:0% .06em;transition:background-size .4s cubic-bezier(.65,0,.35,1);-webkit-text-stroke:.1em #000;paint-order:stroke;mix-blend-mode:screen}
+.link-group a:hover .underline,.link-group a:focus-visible .underline{background-size:100% .06em;transition-duration:.15s}
+.link-group a:active .underline{transition-duration:50ms}
+.badge{margin-left:6px;border-radius:10px;background:#538bf3;padding:4px 6px;font-size:10px;line-height:7px;letter-spacing:0;color:#fff}
+.external-arrow{margin-left:2px;transform:rotate(-45deg);color:#505967;transition:color .2s cubic-bezier(.65,0,.35,1)}
+a:hover .external-arrow,a:focus .external-arrow{color:lab(94.3726 -.157326 -2.23036);transition-delay:50ms}
+.bottom-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px;padding:40px 1px}
+.socials{display:flex;align-items:center;gap:4px;margin-left:-4px}
+.socials a{display:flex;align-items:center;justify-content:center;width:28px;height:28px;flex-shrink:0;border-radius:8px;color:#505967;transition:color .4s ease-in-out}
+.socials .icon{display:flex}
+.socials svg{width:16px;height:16px}
+.socials a:hover,.legal a:hover{color:#b5bdc9;transition-duration:.15s}
+.socials a:active,.legal a:active{color:lab(94.3726 -.157326 -2.23036);transition-duration:50ms}
+.legal{display:flex;flex-wrap:wrap;align-items:center;gap:16px;color:#505967;font-size:12px;line-height:18px;letter-spacing:-.06px}
+.legal-links{display:flex;flex-wrap:wrap;align-items:center;column-gap:24px}
+.legal a{padding:4px;margin:0 -4px;border-radius:8px;transition:color .4s ease-in-out}
+@media(max-width:1279px){.footer-links{grid-column:4/-1;columns:3}}
+@media(max-width:1023px){.brand{grid-column:1/3}.footer-links{grid-column:1/-1;columns:2}}
+@media(max-width:767px){.brand{grid-column:1/4}.container{padding:0 20px}}
+@media(max-width:479px){.brand{grid-column:1/5}.footer-links{columns:1}.footer-grid{padding-top:48px}.legal{gap:16px}.bottom-row{padding:32px 1px}}
+:scope{-webkit-font-smoothing:antialiased;font-feature-settings:'ss03'}
+.legal{letter-spacing:normal}
+a:focus-visible{outline:none;box-shadow:0 0 0 3px oklab(.706193 -.0196313 -.135161 / .6)}
+.link-group a:active{color:#fff}
+}
